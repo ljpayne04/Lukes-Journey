@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<title>Luke’s Journey — Your travel atlas</title>
+<style>
+:root{
+ --ink:#25334a;--muted:#738096;--paper:#fffaf2;--white:#fff;--line:#e9e4da;
+ --blue:#5578e8;--teal:#35b7aa;--coral:#f17f69;--gold:#f1bd4e;--green:#56ad78;
+ --pink:#dc75ad;--lav:#a18be5;--shadow:0 12px 35px rgba(47,57,79,.09);
+ --radius:20px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.app{min-height:100vh}
+.topbar{height:76px;background:rgba(255,250,242,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;letter-spacing:.06em;font-size:20px}
+.brand-mark{width:38px;height:38px;border-radius:13px;background:linear-gradient(135deg,#5578e8,#dc75ad 55%,#f1bd4e);display:grid;place-items:center;color:white;font-size:21px;box-shadow:0 5px 14px #5578e844}
+.top-actions{display:flex;gap:9px;align-items:center}
+.pill{border:1px solid var(--line);border-radius:99px;background:white;padding:8px 13px;color:var(--muted);font-size:12px}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1600px;margin:auto}
+.sidebar{padding:25px 16px 30px 22px;border-right:1px solid var(--line);min-height:calc(100vh - 76px)}
+.nav-label{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:#a1a8b4;font-weight:800;padding:12px 12px 8px}
+.nav-btn{width:100%;border:0;background:transparent;text-align:left;padding:11px 13px;border-radius:13px;color:#647187;display:flex;align-items:center;gap:12px;margin:3px 0;font-weight:650}
+.nav-btn .ico{font-size:18px;width:22px;text-align:center}
+.nav-btn.active{background:#eaf0ff;color:#4165d2}
+.nav-btn:hover{background:#f0eee9}
+.side-note{margin:25px 5px 0;padding:15px;border-radius:17px;background:linear-gradient(145deg,#e6f6f0,#fff1df);font-size:12px;color:#647187}
+.side-note strong{display:block;color:var(--ink);font-size:13px;margin-bottom:4px}
+main{padding:30px 34px 60px;min-width:0}
+.page{display:none}.page.active{display:block}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:#9a8f80;font-weight:800}
+h1{font-size:clamp(27px,3vw,38px);line-height:1.12;margin:7px 0 9px;letter-spacing:-.04em}
+h2{font-size:20px;margin:0 0 15px;letter-spacing:-.025em}
+h3{font-size:15px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 23px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}
+.stat{background:white;border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 5px 18px rgba(47,57,79,.035)}
+.stat-top{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:650}
+.stat-icon{font-size:20px}.stat-num{font-size:29px;font-weight:850;letter-spacing:-.04em;margin-top:8px}.stat-foot{font-size:11px;color:#9ba3b0}
+.panel{background:white;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.btn{border:0;border-radius:12px;padding:10px 15px;background:var(--blue);color:white;font-weight:750;box-shadow:0 5px 12px #5578e833}
+.btn:hover{filter:brightness(.97);transform:translateY(-1px)}
+.btn.secondary{background:#eef2ff;color:#4867c9;box-shadow:none}
+.btn.soft{background:#f5f3ed;color:#5f6b7d;box-shadow:none}
+.btn.danger{background:#fff0ed;color:#ce6855;box-shadow:none}
+.btn.small{padding:7px 11px;font-size:12px}
+.map-panel{padding:16px;overflow:hidden}
+.map-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:10px}
+.search{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 13px;min-width:190px;outline:none;color:var(--ink)}
+.search:focus,input:focus,textarea:focus,select:focus{border-color:#91a5ef;box-shadow:0 0 0 3px #5578e81a;outline:none}
+.map-wrap{position:relative;background:linear-gradient(180deg,#f0f7ff,#eaf5f5);border-radius:16px;overflow:hidden;min-height:340px}
+#worldMap{display:block;width:100%;height:auto;min-height:340px;touch-action:pan-y}
+.country{stroke:#fff;stroke-width:.65;cursor:pointer;transition:filter .15s,stroke-width .15s}
+.country:hover{filter:brightness(1.12);stroke:#29384f;stroke-width:1.8}
+.map-legend{display:flex;flex-wrap:wrap;gap:12px;padding:12px 4px 2px;color:#758095;font-size:11px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle}
+.continent-key{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.key-chip{font-size:10px;padding:5px 8px;border-radius:99px;background:#f5f4f0;color:#647187}
+.map-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#8a94a5;font-size:11px;margin-top:7px}
+.two-col{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.8fr);gap:16px;margin-top:17px}
+.list{display:grid;gap:9px}
+.list-row{display:flex;align-items:center;gap:11px;padding:10px;border-radius:13px;background:#fbfaf7}
+.flag{font-size:23px}.flag-img{width:27px;height:19px;object-fit:cover;border-radius:3px;display:block;box-shadow:0 1px 3px #17243a22}.row-main{flex:1;min-width:0}.row-main strong{display:block;font-size:13px}.row-main small{color:var(--muted);font-size:11px}
+.badge{font-size:10px;padding:4px 8px;border-radius:99px;background:#eef2ff;color:#536dcc;font-weight:800}
+.empty{padding:24px;text-align:center;color:#929baa;background:#faf9f6;border-radius:14px;font-size:13px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field{display:grid;gap:5px}.field label{font-size:11px;color:#788397;font-weight:750}
+.field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink)}
+.field textarea{min-height:90px;resize:vertical}
+.field.full{grid-column:1/-1}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.trip-grid,.discover-grid,.photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.trip-card{border:1px solid var(--line);border-radius:17px;padding:15px;background:white;transition:transform .15s,box-shadow .15s}.trip-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.trip-card .trip-emoji{font-size:25px}.trip-card h3{margin:8px 0 4px}.trip-card p{margin:0;color:var(--muted);font-size:12px}
+.photo-card{border-radius:15px;overflow:hidden;background:#f5f2eb;border:1px solid var(--line);position:relative}
+.photo-card img{width:100%;height:155px;object-fit:cover;display:block}
+.photo-meta{padding:9px 11px;font-size:11px;color:#6f7a8d}
+.photo-meta strong{display:block;color:var(--ink);font-size:12px}
+.table{width:100%;border-collapse:collapse;font-size:13px}.table td,.table th{text-align:left;padding:11px 9px;border-bottom:1px solid #f0eee9}.table th{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:#929baa}
+.country-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.country-item{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;align-items:center;gap:9px;background:white}
+.country-item span:nth-child(2){font-size:12px;font-weight:700;flex:1}
+.country-item select{max-width:115px;border:1px solid var(--line);border-radius:8px;padding:5px;font-size:10px;background:#fff}.country-name{font-size:12px;font-weight:750;flex:1;min-width:0;line-height:1.25}.country-status{display:block;font-size:9px;font-weight:500;color:var(--muted);margin-top:3px;text-transform:capitalize}.country-item .flag{flex:0 0 27px;text-align:center}
+.modal-backdrop{display:none;position:fixed;inset:0;background:#1d2a3b77;z-index:50;align-items:center;justify-content:center;padding:18px}
+.modal-backdrop.open{display:flex}
+.modal{width:min(520px,100%);max-height:90vh;overflow:auto;background:white;border-radius:22px;padding:22px;box-shadow:0 25px 80px #1b294555}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.close{border:0;background:#f1f1ee;border-radius:50%;width:32px;height:32px;font-size:18px}
+.toast{position:fixed;bottom:22px;right:22px;background:#26354d;color:white;padding:12px 17px;border-radius:13px;box-shadow:var(--shadow);z-index:80;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;font-size:13px}
+.toast.show{opacity:1;transform:translateY(0)}
+.muted{color:var(--muted)}.smalltext{font-size:11px;color:#929baa}
+.progress{height:8px;border-radius:99px;background:#f0eee9;overflow:hidden}.progress span{height:100%;display:block;background:linear-gradient(90deg,#5578e8,#dc75ad);border-radius:99px}
+.hidden{display:none!important}
+.country-passport-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.passport-card{border:1px solid var(--line);border-radius:15px;padding:13px;background:#fff;cursor:pointer}.passport-card:hover{border-color:#a9b9f2;box-shadow:var(--shadow)}
+.timeline-item{display:grid;grid-template-columns:110px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.timeline-date{font-size:12px;font-weight:800;color:#5578e8}.timeline-body{min-width:0}.timeline-body strong{display:block}.timeline-body small{color:var(--muted)}
+#photoWorldMap{width:100%;height:auto;display:block}.photo-pin{fill:#f17f69;stroke:#fff;stroke-width:2;cursor:pointer}.budget-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}.budget-cell{background:#f8f7f3;padding:10px;border-radius:12px}.budget-cell small{display:block;color:var(--muted);font-size:10px}.budget-cell strong{font-size:15px}
+@media(max-width:760px){.country-passport-grid{grid-template-columns:1fr 1fr}.timeline-item{grid-template-columns:80px 1fr}.budget-strip{grid-template-columns:1fr 1fr}}
+.mobile-nav{display:none}
+footer{padding:25px 0 0;color:#a0a7b3;font-size:11px;text-align:center}
+@media(max-width:1050px){.layout{grid-template-columns:190px minmax(0,1fr)}main{padding:25px 22px}.trip-grid,.discover-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.topbar{height:64px;padding:0 15px}.brand{font-size:17px}.top-actions .pill{display:none}.layout{display:block}.sidebar{display:none}main{padding:22px 14px 90px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:13px}.stat-num{font-size:25px}.two-col{grid-template-columns:1fr}.trip-grid,.discover-grid{grid-template-columns:1fr 1fr}.country-grid{grid-template-columns:1fr 1fr}.map-wrap{min-height:230px}#worldMap{min-height:230px}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fffdf8;border-top:1px solid var(--line);z-index:30;justify-content:space-around;padding:7px 3px calc(7px + env(safe-area-inset-bottom))}.mobile-nav{overflow-x:auto;gap:3px}.mobile-nav button{flex:0 0 auto;min-width:52px;border:0;background:none;color:#7b8798;font-size:10px;display:grid;justify-items:center;gap:2px;padding:4px}.mobile-nav button.active{color:#4b69d0;font-weight:800}.mobile-nav span{font-size:19px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+
+/* Premium travel-planner skin and live MapLibre maps */
+.gps-map-marker{width:24px;height:24px;border:3px solid #fff;border-radius:50%;background:#2588ff;box-shadow:0 0 0 7px #2588ff38,0 2px 8px #14213d66;display:grid;place-items:center}.gps-map-marker span{width:6px;height:6px;border-radius:50%;background:#fff}
+:root{--ink:#e8eef8;--muted:#9eabc0;--paper:#0b1220;--white:#121d2e;--line:#26364d;--blue:#6e91ff;--shadow:0 16px 42px rgba(0,0,0,.22)}
+body{background:radial-gradient(ellipse at 72% -15%,#1d3151 0%,#0b1220 48%);color:var(--ink)}
+.topbar{background:rgba(11,18,32,.88);border-color:#26364d}.brand-mark{box-shadow:0 6px 24px #5578e866}.sidebar{border-color:#26364d;background:rgba(10,17,30,.62)}
+.nav-btn{color:#aab7ca}.nav-btn.active{background:#263b62;color:#b9cbff}.nav-btn:hover{background:#1c2a40}.side-note{background:linear-gradient(145deg,#1b3443,#2c2a37);color:#afbdd0}.side-note strong{color:#f1f5fc}
+h1,h2,h3{color:#f1f5fc}.eyebrow{color:#8ea8db}.sub,.muted{color:#a3b0c3}
+.panel,.stat,.trip-card,.country-item,.modal{background:#121d2e;border-color:#2a3a52;color:#e8eef8}.panel{box-shadow:0 15px 38px rgba(0,0,0,.18)}
+.stat-foot,.stat-top,.smalltext,.map-foot{color:#9eabc0}.field label{color:#aab8cc}.field input,.field select,.field textarea,.search{background:#0d1727;color:#e8eef8;border-color:#30425d}.btn.soft,.btn.secondary{background:#26364d;color:#d5e1f4}.btn.danger{background:#472c34;color:#ffb6ad}
+.list-row,.empty{background:#18263a;color:#dce6f4}.badge{background:#263b62;color:#c5d4ff}.map-wrap{background:#0b1525}.map-legend{color:#a9b8cd}.key-chip{background:#1d2c41;color:#c0ccdc}.country-item select{background:#0d1727;color:#e8eef8;border-color:#30425d}.modal-backdrop{background:#020711c9}.close{background:#26364d;color:#e8eef8}.toast{background:#e8eef8;color:#142033}
+.live-map-wrap{height:clamp(390px,58vh,690px);min-height:390px;border:1px solid #2c405e;box-shadow:inset 0 0 0 1px #ffffff08}.live-map{width:100%;height:100%;min-height:390px}.live-map:fullscreen{width:100vw;height:100vh;min-height:100vh}.live-map-toolbar{padding:10px 0}.live-map-toolbar .search{min-width:170px}.map-toggle{display:inline-flex;align-items:center;gap:5px;color:#b7c5d9;font-size:11px;padding:5px 7px;border:1px solid #30425d;border-radius:9px;background:#142238}.map-toggle input{accent-color:#7395ff}.maplibregl-ctrl-group{background:#101c2d!important;border:1px solid #40516b!important}.maplibregl-ctrl-group button{filter:invert(.88)}.maplibregl-ctrl-attrib{background:#101c2ddd!important;color:#d5dfef!important}.maplibregl-ctrl-attrib a{color:#a9c4ff!important}.maplibregl-popup-content{background:#142238;color:#eef4ff;border-radius:10px}.maplibregl-popup-tip{border-top-color:#142238!important;border-bottom-color:#142238!important}
+#tripDetailMap{height:420px;min-height:420px}.modal{width:min(850px,100%)}.trip-card:hover{border-color:#5877b4}
+@media(max-width:760px){.topbar{background:#0b1220}.mobile-nav{background:#101b2b;border-color:#2b3b52}.mobile-nav button{color:#aab7ca}.mobile-nav button.active{color:#b7c9ff}.live-map-wrap{height:55vh;min-height:350px}.live-map{min-height:350px}#tripDetailMap{height:360px;min-height:360px}}
+
+
+.nav-more{margin:8px 0 0;padding-top:9px;border-top:1px solid var(--line)}
+.nav-more summary{cursor:pointer;list-style:none;padding:9px 12px;color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.nav-more summary::-webkit-details-marker{display:none}
+.nav-more summary:after{content:"＋";float:right}
+.nav-more[open] summary:after{content:"−"}
+.nav-more .nav-btn{margin-top:3px}
+.car-map-marker{font-size:30px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55));transform:translateY(-3px);animation:carBob 1.2s ease-in-out infinite alternate;cursor:pointer}
+@keyframes carBob{from{transform:translateY(-2px)}to{transform:translateY(2px)}}
+.map-wrap{overflow:hidden;background:#a9d9f2}
+#homeMap,#worldMap{display:block;max-width:100%;overflow:hidden;touch-action:none;cursor:grab}\n.stop-dropdown{margin-top:9px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe}.stop-dropdown summary{cursor:pointer;padding:10px 12px;font-size:12px;font-weight:750;color:var(--ink);list-style:none}.stop-dropdown summary::-webkit-details-marker{display:none}.stop-dropdown summary:after{content:"▾";float:right;color:var(--muted)}.stop-dropdown[open] summary:after{content:"▴"}.stop-dropdown .list{max-height:230px;overflow-y:auto;padding:0 9px 9px}
+#homeMap:active,#worldMap:active{cursor:grabbing}
+
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+ <div class="brand"><div class="brand-mark">✦</div> LUKE’S JOURNEY</div>
+ <div class="top-actions"><span class="pill" id="saveStatus">● Saved on this device</span><button class="btn soft small" id="exportBtn">⇩ Backup</button><button class="btn soft small" id="importBtn">⇧ Restore</button><input type="file" id="importFile" accept=".json" hidden></div>
+</header>
+<div class="layout">
+<aside class="sidebar">
+ <div class="nav-label">Your atlas</div>
+ <button class="nav-btn active" data-page="home"><span class="ico">⌂</span> Overview</button>
+ <button class="nav-btn" data-page="world"><span class="ico">🌍</span> My World</button>
+ <button class="nav-btn" data-page="trips"><span class="ico">🧳</span> My Trips</button>
+ <button class="nav-btn" data-page="planner"><span class="ico">🧭</span> Route Planner</button>
+ <button class="nav-btn" data-page="photos"><span class="ico">📸</span> Photos</button>
+ <button class="nav-btn" data-page="journal"><span class="ico">📖</span> Journal</button>
+ <details class="nav-more"><summary>More travel tools</summary>
+  <button class="nav-btn" data-page="passport"><span class="ico">🛂</span> Digital Passport</button>
+  <button class="nav-btn" data-page="timeline"><span class="ico">🗓️</span> Travel Timeline</button>
+  <button class="nav-btn" data-page="photomap"><span class="ico">🗺️</span> Photo Map</button>
+  <button class="nav-btn" data-page="stats"><span class="ico">🏆</span> Statistics</button>
+  <button class="nav-btn" data-page="saved"><span class="ico">♡</span> Saved Places</button>
+  <button class="nav-btn" data-page="settings"><span class="ico">⚙</span> Settings & data</button>
+ </details>
+ <div class="side-note"><strong>Every journey counts.</strong>Build your own atlas, one place at a time. Your data is saved locally in this browser.</div>
+</aside>
+<main>
+<section class="page active" id="page-home">
+ <div class="eyebrow">Your personal travel universe</div><h1>Everywhere you've been.<br><span style="color:#5578e8">Everywhere you'll go.</span></h1><p class="sub">Your adventures, memories and next destinations — all in one place.</p>
+ <div class="stats" id="homeStats"></div>
+ <div class="panel map-panel">
+  <div class="panel-head"><div><h2>Your world at a glance</h2><div class="smalltext">Drag to explore, scroll to zoom, and click a country to update your travel history</div></div><button class="btn secondary small" data-goto="world">Explore map ↗</button></div>
+  <div class="map-wrap"><svg id="homeMap" viewBox="0 0 960 470" role="img" aria-label="Interactive colourful world map"></svg></div>
+  <div class="continent-key" id="continentKey"></div>
+ </div>
+ <div class="two-col">
+  <div class="panel"><div class="panel-head"><h2>Recent trips</h2><button class="btn secondary small" data-goto="trips">View all</button></div><div id="recentTrips" class="list"></div></div>
+  <div class="panel"><div class="panel-head"><h2>Your next chapter</h2><span>✨</span></div><p class="muted" style="font-size:13px">Add countries to your wishlist and start plotting your next adventure.</p><div id="wishlistSummary"></div><button class="btn small" data-goto="world" style="margin-top:13px">Explore destinations</button></div>
+ </div>
+</section>
+
+<section class="page" id="page-world">
+ <div class="eyebrow">Explore your planet</div><h1>My World 🌍</h1><p class="sub">Drag or zoom the map to explore. Click a country to record your story there.</p>
+ <div class="panel map-panel">
+  <div class="map-toolbar"><input class="search" id="countrySearch" placeholder="Search a country…"><select class="search" id="statusFilter"><option value="all">All countries</option><option value="visited">Visited</option><option value="wishlist">Wishlist</option><option value="current">Currently travelling</option><option value="lived">Lived in</option><option value="favourite">Favourite</option></select><button class="btn soft small" id="resetMap">Reset view</button></div>
+  <div class="map-wrap"><svg id="worldMap" viewBox="0 0 960 470" role="img" aria-label="Interactive world map"></svg></div>
+  <div class="map-legend"><span><i class="dot" style="background:#5578e8"></i>Visited</span><span><i class="dot" style="background:#f1bd4e"></i>Wishlist</span><span><i class="dot" style="background:#35b7aa"></i>Currently travelling</span><span><i class="dot" style="background:#dc75ad"></i>Lived in</span><span><i class="dot" style="background:#f17f69"></i>Favourite</span><span><i class="dot" style="background:#ffffff;border:1px solid #cdd4df"></i>Not yet tracked</span></div>
+  <div class="map-foot"><span>Countries are white until you colour them by choosing a travel status. Water is blue.</span><span id="mapLoadStatus">Loading geographical data…</span></div>
+ </div>
+ <div class="panel" style="margin-top:16px"><div class="panel-head"><h2>Country collection</h2><span class="smalltext" id="countryCount"></span></div><div id="countryGrid" class="country-grid"></div></div>
+</section>
+
+<section class="page" id="page-trips">
+ <div class="eyebrow">Your adventures</div><h1>My Trips 🧳</h1><p class="sub">Keep your past journeys and future plans together.</p>
+ <div class="panel"><div class="panel-head"><h2>Trip collection</h2><button class="btn" id="addTripBtn">＋ Add a trip</button></div><div id="tripGrid" class="trip-grid"></div></div>
+</section>
+
+<section class="page" id="page-planner">
+ <div class="eyebrow">Make a new adventure</div><h1>Route Planner 🧭</h1><p class="sub">Sketch out a journey, estimate distances and save it as a trip.</p>
+ <div class="two-col">
+  <div class="panel"><h2>Build your route</h2><div class="form-grid">
+   <div class="field"><label>STARTING LOCATION</label><input id="routeFrom" placeholder="e.g. London, UK"><button type="button" class="btn soft small" id="useGpsStart" style="margin-top:7px;align-self:start">◎ Use my GPS location</button><small class="smalltext" id="gpsStatus">Use your device location as the precise route starting point.</small></div>
+   <div class="field"><label>DESTINATION</label><input id="routeTo" placeholder="e.g. Rome, Italy"></div>
+   <div class="field"><label>TRANSPORT</label><div class="input" style="padding:12px 13px;background:#302044;border:1px solid #584078;border-radius:10px;color:#f4eaff;font-weight:750;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)">🚗 Driving only</div></div>
+   <div class="field"><label>MAIN GOAL</label><select id="routeStyle"><option value="fastest">Fastest journey</option><option value="shortest">Shortest distance</option><option value="scenic">Scenic exploration</option><option value="countries">Visit the most countries</option><option value="balanced">Best overall balance</option></select></div>
+   <div class="field"><label>DEPARTURE DATE</label><input type="date" id="routeDate"></div>
+   <div class="field"><label>TRAVELLERS</label><input type="number" min="1" value="1" id="travellers"></div><div class="field"><label>FUEL ECONOMY (UK MPG)</label><input type="number" min="1" max="150" step="0.1" value="40" id="fuelConsumption"></div><div class="field"><label>FUEL PRICE (£ / LITRE)</label><input type="number" min="0.1" max="10" step="0.01" value="1.45" id="fuelPrice"></div>
+   <div class="field full"><label>PLACES TO VISIT IN ORDER (OPTIONAL, SEPARATE WITH COMMAS)</label><input id="routeStops" placeholder="e.g. Paris, Eiffel Tower, Lake Bled, Venice"><details class="stop-dropdown"><summary id="waypointSummary">Show stop-off locations (0)</summary><div id="waypointList" class="list"></div></details></div>
+   <div class="field full"><label>COUNTRIES YOU EXPECT TO VISIT (OPTIONAL, SEPARATE WITH COMMAS)</label><input id="routeCountries" placeholder="e.g. France, Germany, Austria, Italy"></div>
+  </div><div class="actions"><button class="btn" id="calculateRoute">Calculate route ↗</button><button class="btn soft" id="saveRoute">Save as trip</button></div><p class="smalltext">Add countries you plan to visit and their capitals will be added as stop-offs automatically. You can also type towns, attractions, landmarks or addresses manually. Open the stop-off dropdown to scroll through, reorder or remove locations. The route is for driving only.</p></div>
+  <div class="panel"><h2>Route summary</h2><div id="routeResult" class="empty">Enter a start and destination to calculate a route.</div></div>
+ </div>
+ <div class="panel" style="margin-top:16px"><div class="panel-head"><h2>Road-level route map</h2><span class="smalltext">The calculated route follows mapped roads</span></div><div class="map-toolbar live-map-toolbar">
+   <label class="smalltext" for="routeMapStyle">MAP STYLE</label><select id="routeMapStyle" class="search"><option value="liberty">Standard</option><option value="dark">Dark</option><option value="positron">Minimal</option><option value="bright">Bright</option><option value="satellite">Satellite imagery</option><option value="terrain">Terrain</option></select>
+   <button class="btn soft small" id="fitRouteMap">Fit full route</button><button class="btn soft small" id="fullscreenRouteMap">Full screen</button><label class="map-toggle"><input type="checkbox" id="toggleRoads" checked> Roads</label><label class="map-toggle"><input type="checkbox" id="toggleRoadLabels" checked> Road names</label><label class="map-toggle"><input type="checkbox" id="toggleRouteLine" checked> Route</label>
+  </div><div class="map-wrap live-map-wrap"><div id="routeMap" class="live-map"></div></div>
+  <div class="map-legend"><span>🟢 Start</span><span>🔵 Stop-off</span><span>🔴 Destination</span><span>🟠 Planned route</span><span>🚗 Your route car</span></div></div>
+
+</section>
+
+<section class="page" id="page-photos">
+ <div class="eyebrow">Your memories, mapped</div><h1>Photo Atlas 📸</h1><p class="sub">Upload travel photographs and pin them to the places they belong.</p>
+ <div class="panel"><div class="panel-head"><h2>Your photo collection</h2><label class="btn" for="photoUpload">＋ Upload photos</label><input id="photoUpload" type="file" accept="image/*" multiple hidden></div><p class="smalltext">Luke’s Journey reads image dates where your browser exposes them. GPS extraction is supported for JPEG files with embedded EXIF GPS data. You can always add a location manually.</p><div id="photoGrid" class="photo-grid"></div></div>
+</section>
+
+<section class="page" id="page-journal">
+ <div class="eyebrow">The stories behind the stamps</div><h1>Travel Journal 📖</h1><p class="sub">Save the moments, details and little discoveries you want to remember.</p>
+ <div class="panel"><div class="panel-head"><h2>Your entries</h2><button class="btn" id="addJournalBtn">＋ New entry</button></div><div id="journalList" class="list"></div></div>
+</section>
+
+<section class="page" id="page-passport">
+ <div class="eyebrow">Your personal collection of stamps</div><h1>Digital Passport 🛂</h1><p class="sub">Open a country to record visits, favourite places and memories.</p>
+ <div class="panel"><div class="panel-head"><h2>Country passports</h2><input class="search" id="passportSearch" placeholder="Find a country…"></div><div id="passportGrid" class="country-passport-grid"></div></div>
+</section>
+<section class="page" id="page-timeline">
+ <div class="eyebrow">Your adventures, in order</div><h1>Travel Timeline 🗓️</h1><p class="sub">Trips, journal entries and photographs in one chronological history.</p>
+ <div class="panel"><div class="map-toolbar"><select id="timelineYear" class="search"><option value="all">All years</option></select><input id="timelineCountry" class="search" placeholder="Filter by country or place"></div><div id="timelineList" class="list"></div></div>
+</section>
+<section class="page" id="page-photomap">
+ <div class="eyebrow">Where your memories happened</div><h1>Photo Map 🗺️</h1><p class="sub">Photographs with GPS coordinates appear on the map. You can add coordinates manually in photo details.</p>
+ <div class="panel"><div class="map-wrap"><svg id="photoWorldMap" viewBox="0 0 960 470" role="img" aria-label="Map of geotagged travel photographs"></svg></div><div id="photoMapList" class="list" style="margin-top:14px"></div></div>
+</section>
+
+<section class="page" id="page-stats">
+ <div class="eyebrow">Your adventure so far</div><h1>Travel Statistics 🏆</h1><p class="sub">Every country, kilometre and memory adds to your story.</p>
+ <div class="stats" id="statsCards"></div><div class="panel" style="margin-bottom:16px"><h2>Travel overview</h2><div id="advancedStats"></div></div><div class="two-col"><div class="panel"><h2>Continents explored</h2><div id="continentStats" class="list"></div></div><div class="panel"><h2>Achievements</h2><div id="achievements" class="list"></div></div></div>
+</section>
+
+<section class="page" id="page-saved">
+ <div class="eyebrow">Places to keep close</div><h1>Saved Places ♡</h1><p class="sub">Your shortlist of places to visit one day.</p><div id="savedList" class="list"></div>
+</section>
+
+<section class="page" id="page-settings">
+ <div class="eyebrow">Your data belongs to you</div><h1>Settings & data ⚙</h1><p class="sub">Manage your local travel collection and keep a backup safe.</p>
+ <div class="two-col"><div class="panel"><h2>Backup and restore</h2><p class="muted" style="font-size:13px">Your information is stored in this browser on this device. Export a JSON backup regularly so you can move your collection or restore it later.</p><div class="actions"><button class="btn" id="settingsExport">Export all data</button><button class="btn soft" id="settingsImport">Import backup</button></div><p class="smalltext">Your JSON backup includes travel records, journal entries, country passports and the original uploaded photo files. Large photo collections can create a sizeable backup.</p></div><div class="panel"><h2>About Luke’s Journey</h2><p class="muted" style="font-size:13px">A simple travel atlas for your countries, trips, places and memories.</p><p class="smalltext">World country atlas: Natural Earth via world-atlas. Interactive route maps: MapLibre GL JS with OpenFreeMap vector tiles. Route calculations: OSRM public demo; place discovery: OpenStreetMap Overpass. Online maps and routing require an internet connection. Live traffic and public transport timetables are not included. Map tile providers have their own availability, attribution and usage policies.</p><button class="btn danger small" id="clearData">Clear all Luke’s Journey data</button></div></div>
+</section>
+<footer>LUKE’S JOURNEY · Your world, your memories · Data saved locally on this device</footer>
+</main>
+</div>
+<nav class="mobile-nav">
+ <button class="active" data-page="home"><span>⌂</span>Home</button><button data-page="world"><span>🌍</span>World</button><button data-page="trips"><span>🧳</span>Trips</button><button data-page="planner"><span>🧭</span>Plan</button><button data-page="photos"><span>📸</span>Photos</button><button data-page="passport"><span>🛂</span>Passport</button><button data-page="timeline"><span>🗓️</span>Timeline</button><button data-page="photomap"><span>🗺️</span>Map</button>
+</nav>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal"><div class="modal-head"><h2 id="modalTitle">Details</h2><button class="close" id="modalClose">×</button></div><div id="modalBody"></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const CONTINENTS = {
+ "North America":{color:"#35b7aa",light:"#bdebe4",emoji:"🌊"},
+ "South America":{color:"#f17f69",light:"#ffd0c3",emoji:"🌺"},
+ "Europe":{color:"#7189e8",light:"#cbd5ff",emoji:"💙"},
+ "Africa":{color:"#e9ad3f",light:"#ffe1a0",emoji:"☀️"},
+ "Asia":{color:"#54a977",light:"#bfe7ca",emoji:"🌿"},
+ "Oceania":{color:"#d979ad",light:"#f4c5df",emoji:"🐚"},
+ "Antarctica":{color:"#8dc7e8",light:"#d7effb",emoji:"❄️"}
+};
+const STATUS_COLORS={visited:"#5578e8",wishlist:"#f1bd4e",current:"#35b7aa",lived:"#dc75ad",favourite:"#f17f69"};
+const CONTINENT_KEY=["North America","South America","Europe","Africa","Asia","Oceania","Antarctica"];
+const COUNTRY_ISO={"United States":"US","United States of America":"US","Canada":"CA","Mexico":"MX","Brazil":"BR","Argentina":"AR","Chile":"CL","Peru":"PE","Colombia":"CO","Venezuela":"VE","United Kingdom":"GB","France":"FR","Germany":"DE","Spain":"ES","Portugal":"PT","Italy":"IT","Ireland":"IE","Netherlands":"NL","Belgium":"BE","Luxembourg":"LU","Switzerland":"CH","Austria":"AT","Denmark":"DK","Norway":"NO","Sweden":"SE","Finland":"FI","Iceland":"IS","Poland":"PL","Czechia":"CZ","Czech Republic":"CZ","Slovakia":"SK","Hungary":"HU","Romania":"RO","Bulgaria":"BG","Greece":"GR","Croatia":"HR","Slovenia":"SI","Serbia":"RS","Bosnia and Herzegovina":"BA","Montenegro":"ME","Albania":"AL","North Macedonia":"MK","Ukraine":"UA","Belarus":"BY","Russia":"RU","Turkey":"TR","Türkiye":"TR","Cyprus":"CY","Malta":"MT","Estonia":"EE","Latvia":"LV","Lithuania":"LT","China":"CN","Japan":"JP","South Korea":"KR","North Korea":"KP","India":"IN","Pakistan":"PK","Nepal":"NP","Bhutan":"BT","Bangladesh":"BD","Sri Lanka":"LK","Thailand":"TH","Vietnam":"VN","Cambodia":"KH","Laos":"LA","Myanmar":"MM","Malaysia":"MY","Singapore":"SG","Indonesia":"ID","Philippines":"PH","Mongolia":"MN","Taiwan":"TW","Australia":"AU","New Zealand":"NZ","Papua New Guinea":"PG","Fiji":"FJ","South Africa":"ZA","Egypt":"EG","Morocco":"MA","Algeria":"DZ","Tunisia":"TN","Libya":"LY","Kenya":"KE","Tanzania":"TZ","Uganda":"UG","Rwanda":"RW","Ethiopia":"ET","Ghana":"GH","Nigeria":"NG","Senegal":"SN","Ivory Coast":"CI","Côte d'Ivoire":"CI","Madagascar":"MG","Namibia":"NA","Botswana":"BW","Zimbabwe":"ZW","Zambia":"ZM","Mozambique":"MZ","Saudi Arabia":"SA","United Arab Emirates":"AE","Qatar":"QA","Oman":"OM","Jordan":"JO","Israel":"IL","Lebanon":"LB","Iraq":"IQ","Iran":"IR","Afghanistan":"AF","Kazakhstan":"KZ","Uzbekistan":"UZ","Kyrgyzstan":"KG","Tajikistan":"TJ","Turkmenistan":"TM","Georgia":"GE","Armenia":"AM","Azerbaijan":"AZ","Greenland":"GL","Cuba":"CU","Jamaica":"JM","Haiti":"HT","Dominican Republic":"DO","Costa Rica":"CR","Panama":"PA","Guatemala":"GT","Honduras":"HN","El Salvador":"SV","Nicaragua":"NI","Ecuador":"EC","Bolivia":"BO","Paraguay":"PY","Uruguay":"UY","Guyana":"GY","Suriname":"SR"};
+const COUNTRY_ISO_NUMERIC={"533":"AW","004":"AF","024":"AO","660":"AI","248":"AX","008":"AL","020":"AD","784":"AE","032":"AR","051":"AM","016":"AS","010":"AQ","260":"TF","028":"AG","036":"AU","040":"AT","031":"AZ","108":"BI","056":"BE","204":"BJ","535":"BQ","854":"BF","050":"BD","100":"BG","048":"BH","044":"BS","070":"BA","652":"BL","112":"BY","084":"BZ","060":"BM","068":"BO","076":"BR","052":"BB","096":"BN","064":"BT","074":"BV","072":"BW","140":"CF","124":"CA","166":"CC","756":"CH","152":"CL","156":"CN","384":"CI","120":"CM","180":"CD","178":"CG","184":"CK","170":"CO","174":"KM","132":"CV","188":"CR","192":"CU","531":"CW","162":"CX","136":"KY","196":"CY","203":"CZ","276":"DE","262":"DJ","212":"DM","208":"DK","214":"DO","012":"DZ","218":"EC","818":"EG","232":"ER","732":"EH","724":"ES","233":"EE","231":"ET","246":"FI","242":"FJ","238":"FK","250":"FR","234":"FO","583":"FM","266":"GA","826":"GB","268":"GE","831":"GG","288":"GH","292":"GI","324":"GN","312":"GP","270":"GM","624":"GW","226":"GQ","300":"GR","308":"GD","304":"GL","320":"GT","254":"GF","316":"GU","328":"GY","344":"HK","334":"HM","340":"HN","191":"HR","332":"HT","348":"HU","360":"ID","833":"IM","356":"IN","086":"IO","372":"IE","364":"IR","368":"IQ","352":"IS","376":"IL","380":"IT","388":"JM","832":"JE","400":"JO","392":"JP","398":"KZ","404":"KE","417":"KG","116":"KH","296":"KI","659":"KN","410":"KR","414":"KW","418":"LA","422":"LB","430":"LR","434":"LY","662":"LC","438":"LI","144":"LK","426":"LS","440":"LT","442":"LU","428":"LV","446":"MO","663":"MF","504":"MA","492":"MC","498":"MD","450":"MG","462":"MV","484":"MX","584":"MH","807":"MK","466":"ML","470":"MT","104":"MM","499":"ME","496":"MN","580":"MP","508":"MZ","478":"MR","500":"MS","474":"MQ","480":"MU","454":"MW","458":"MY","175":"YT","516":"NA","540":"NC","562":"NE","574":"NF","566":"NG","558":"NI","570":"NU","528":"NL","578":"NO","524":"NP","520":"NR","554":"NZ","512":"OM","586":"PK","591":"PA","612":"PN","604":"PE","608":"PH","585":"PW","598":"PG","616":"PL","630":"PR","408":"KP","620":"PT","600":"PY","275":"PS","258":"PF","634":"QA","638":"RE","642":"RO","643":"RU","646":"RW","682":"SA","729":"SD","686":"SN","702":"SG","239":"GS","654":"SH","744":"SJ","090":"SB","694":"SL","222":"SV","674":"SM","706":"SO","666":"PM","688":"RS","728":"SS","678":"ST","740":"SR","703":"SK","705":"SI","752":"SE","748":"SZ","534":"SX","690":"SC","760":"SY","796":"TC","148":"TD","768":"TG","764":"TH","762":"TJ","772":"TK","795":"TM","626":"TL","776":"TO","780":"TT","788":"TN","792":"TR","798":"TV","158":"TW","834":"TZ","800":"UG","804":"UA","581":"UM","858":"UY","840":"US","860":"UZ","336":"VA","670":"VC","862":"VE","092":"VG","850":"VI","704":"VN","548":"VU","876":"WF","882":"WS","887":"YE","710":"ZA","894":"ZM","716":"ZW","983":"XK"};
+function countryFlag(name){const code=COUNTRY_ISO[name];return code?String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0))):"🌐";}
+function countryFlagImage(name,id){const code=COUNTRY_ISO_NUMERIC[String(id||"").padStart(3,"0")]||COUNTRY_ISO[name];return code?`<img class="flag-img" src="https://flagcdn.com/w80/${code.toLowerCase()}.png" alt="${escapeHtml(name)} flag" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'flag',textContent:'🌐'}))">`:`<span class="flag">🌐</span>`;}
+const DESTINATIONS=[
+ {name:"Banff National Park",country:"Canada",category:"Nature",emoji:"🏔️",desc:"Turquoise lakes, dramatic peaks and beautiful alpine trails."},
+ {name:"Machu Picchu",country:"Peru",category:"History",emoji:"🏛️",desc:"An extraordinary Inca citadel high in the Andes."},
+ {name:"Amalfi Coast",country:"Italy",category:"Beaches",emoji:"🍋",desc:"Cliffside villages, winding roads and Mediterranean views."},
+ {name:"Serengeti",country:"Tanzania",category:"Wildlife",emoji:"🦁",desc:"Vast savannah landscapes and remarkable wildlife."},
+ {name:"Kyoto",country:"Japan",category:"Architecture",emoji:"🏯",desc:"Temples, gardens, traditional streets and seasonal colour."},
+ {name:"Dolomites",country:"Italy",category:"Mountains",emoji:"⛰️",desc:"Jagged limestone peaks and spectacular mountain routes."},
+ {name:"Great Barrier Reef",country:"Australia",category:"Nature",emoji:"🐠",desc:"A vast coral reef system and a world of marine life."},
+ {name:"Petra",country:"Jordan",category:"History",emoji:"🌹",desc:"Ancient architecture carved into rose-coloured rock."},
+ {name:"Iceland's South Coast",country:"Iceland",category:"Adventure",emoji:"🌋",desc:"Waterfalls, black-sand beaches and volcanic scenery."},
+ {name:"Lagos",country:"Portugal",category:"Beaches",emoji:"🏖️",desc:"Golden cliffs, coves and Atlantic coastline."},
+ {name:"Marrakech",country:"Morocco",category:"Food",emoji:"🍊",desc:"Colourful markets, gardens and rich food culture."},
+ {name:"Angkor Wat",country:"Cambodia",category:"UNESCO",emoji:"🛕",desc:"An immense temple complex surrounded by forest."}
+];
+const defaultState=()=>({countries:{},trips:[],photos:[],journal:[],places:[],route:null,expenses:[]});
+let state=defaultState(), geoFeatures=[], mapTransform=null;
+const DB_NAME="worldquest-db", STORE="photos";
+let db=null;
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
+function safeParse(v,fallback){try{return v?JSON.parse(v):fallback}catch{return fallback}}
+function save(){try{localStorage.setItem("worldquest-v1",JSON.stringify(state));$("#saveStatus").textContent="● Saved on this device"}catch(e){$("#saveStatus").textContent="● Storage nearly full";console.warn(e)}}
+function load(){state={...defaultState(),...safeParse(localStorage.getItem("worldquest-v1"),{})};state.countries ||= {};state.trips ||= [];state.photos ||= [];state.journal ||= [];state.places ||= []}
+function openDB(){return new Promise((resolve)=>{if(!indexedDB){resolve(null);return}const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:"id"});req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>resolve(null)})}
+function dbPut(item){return new Promise(resolve=>{if(!db){resolve(false);return}const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(item);tx.oncomplete=()=>resolve(true);tx.onerror=()=>resolve(false)})}
+function dbGet(id){return new Promise(resolve=>{if(!db){resolve(null);return}const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>resolve(null)})}
+function dbDelete(id){if(db)db.transaction(STORE,"readwrite").objectStore(STORE).delete(id)}
+function countryStatus(id){return state.countries[id]?.status||""}
+function countrySet(id,status){const existing=state.countries[id]||{};state.countries[id]={...existing,status};if(!status&&!existing.notes&&!existing.firstVisit&&!existing.favouritePlaces?.length&&!existing.attractions?.length&&!existing.photoIds?.length)delete state.countries[id];save();renderAll()}
+function countryColor(f){const s=countryStatus(f.id);if(s)return STATUS_COLORS[s]||"#d9dce4";return "#ffffff"}
+function continentFor(lon,lat){if(lat < -60)return "Antarctica";if(lon>110&&lat>-48&&lat<0)return "Oceania";if(lon>110&&lat>=0)return "Asia";if(lon>45&&lon<=180&&lat>=0)return "Asia";if(lon>20&&lon<=52&&lat<38&&lat>-35)return "Africa";if(lon>-18&&lon<=52&&lat>=35)return "Europe";if(lon>=-25&&lon<=52&&lat>=-35&&lat<35)return "Africa";if(lon>=-118&&lon<=-30&&lat<15&&lat>-60)return "South America";if(lon<-30&&lat>-5)return "North America";if(lon<=-30&&lat>=-5)return "North America";return "Asia"}
+function renderMap(svgSelector,interactive=true){
+ const svg=d3.select(svgSelector);if(svg.empty())return;
+ svg.selectAll("*").remove();
+ const width=960,height=470,projection=d3.geoNaturalEarth1().fitExtent([[10,12],[950,458]],{type:"Sphere"});
+ const path=d3.geoPath(projection);
+ svg.style("background","#a9d9f2");
+ if(!geoFeatures.length){svg.append("text").attr("x",480).attr("y",230).attr("text-anchor","middle").attr("fill","#718096").text("Connect to the internet to load the interactive world map");return}
+ const g=svg.append("g");
+ g.append("path").datum({type:"Sphere"}).attr("d",path).attr("fill","#a9d9f2").attr("stroke","#83c2e4");
+ g.selectAll("path.country").data(geoFeatures).join("path").attr("class","country").attr("d",path)
+ .attr("fill",d=>countryColor(d)).attr("opacity",d=>countryStatus(d.id)==="wishlist"?.95:1)
+ .on("click",(event,d)=>{if(interactive)showCountry(d)})
+ .append("title").text(d=>`${countryFlag(d.name)} ${d.name} · ${d.continent}${countryStatus(d.id)?" · "+countryStatus(d.id):""}`);
+ const zoom=d3.zoom().scaleExtent([1,6]).extent([[0,0],[width,height]]).translateExtent([[0,0],[width,height]]).on("zoom",e=>g.attr("transform",e.transform));
+ svg.call(zoom).on("dblclick.zoom",null);
+ if(svgSelector==="#worldMap")$("#resetMap").onclick=()=>svg.transition().duration(450).call(zoom.transform,d3.zoomIdentity);
+}
+function showCountry(f){
+ const existing=state.countries[f.id]||{};
+ $("#modalTitle").textContent=`${countryFlag(f.name)} ${f.name} ${existing.status?"· "+existing.status:""}`;
+ $("#modalBody").innerHTML=`<p class="muted" style="margin-top:0">${f.continent}</p>
+ <div class="field"><label>YOUR STATUS</label><select id="countryStatusInput"><option value="">Not tracked</option><option value="visited">Visited</option><option value="wishlist">Wishlist</option><option value="current">Currently travelling</option><option value="lived">Lived in</option><option value="favourite">Favourite</option></select></div>
+ <div class="form-grid" style="margin-top:12px"><div class="field"><label>FIRST VISIT</label><input type="date" id="countryFirst" value="${escapeHtml(existing.firstVisit||"")}"></div><div class="field"><label>MOST RECENT VISIT</label><input type="date" id="countryLast" value="${escapeHtml(existing.lastVisit||"")}"></div><div class="field"><label>NUMBER OF VISITS</label><input type="number" min="0" id="countryVisits" value="${Number(existing.visits||0)}"></div><div class="field"><label>PERSONAL RATING (1–5)</label><select id="countryRating"><option value="">Not rated</option>${[1,2,3,4,5].map(n=>`<option value="${n}">${n} / 5</option>`).join("")}</select></div><div class="field full"><label>FAVOURITE PLACES (SEPARATE WITH COMMAS)</label><input id="countryPlaces" value="${escapeHtml((existing.favouritePlaces||[]).join(", "))}" placeholder="e.g. Rome, Amalfi Coast"></div><div class="field full"><label>ATTRACTIONS VISITED (SEPARATE WITH COMMAS)</label><input id="countryAttractions" value="${escapeHtml((existing.attractions||[]).join(", "))}"></div><div class="field full"><label>PHOTOS IN THIS COUNTRY</label><select id="countryPhotos" multiple style="min-height:80px">${state.photos.map(p=>`<option value="${escapeHtml(p.id)}" ${(existing.photoIds||[]).includes(p.id)?"selected":""}>${escapeHtml(p.name||"Travel photo")}</option>`).join("")}</select><small class="smalltext">Select photos from your Photo Atlas to include them in this passport.</small></div><div class="field full"><label>NOTES & TRAVEL MEMORIES</label><textarea id="countryNotes" placeholder="When did you visit? What did you get up to?">${escapeHtml(existing.notes||existing.memories||"")}</textarea></div></div>
+ <div class="actions"><button class="btn" id="saveCountry">Save country passport</button></div>`;
+ $("#countryStatusInput").value=existing.status||"";$("#countryRating").value=existing.rating||"";
+ $("#saveCountry").onclick=()=>{const status=$("#countryStatusInput").value;const record={...(state.countries[f.id]||{}),status,notes:$("#countryNotes").value,memories:$("#countryNotes").value,name:f.name,continent:f.continent,firstVisit:$("#countryFirst").value,lastVisit:$("#countryLast").value,visits:Math.max(0,Number($("#countryVisits").value)||0),rating:Number($("#countryRating").value)||null,favouritePlaces:$("#countryPlaces").value.split(",").map(x=>x.trim()).filter(Boolean),attractions:$("#countryAttractions").value.split(",").map(x=>x.trim()).filter(Boolean),photoIds:[...$("#countryPhotos").selectedOptions].map(o=>o.value)};state.countries[f.id]=record;if(!status&&!record.notes&&!record.firstVisit&&!record.favouritePlaces.length&&!record.attractions.length&&!record.photoIds.length)delete state.countries[f.id];save();closeModal();renderAll();toast("Country passport updated")};
+ openModal();
+}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function openModal(){$("#modalBackdrop").classList.add("open")}
+function closeModal(){$("#modalBackdrop").classList.remove("open")}
+function go(page){$$(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));$$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="world")renderCountryGrid();if(page==="passport")renderPassport();if(page==="timeline")renderTimeline();if(page==="photomap")renderPhotoMap()}
+$$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
+$$("[data-goto]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.goto)));
+$("#modalClose").onclick=closeModal;$("#modalBackdrop").addEventListener("click",e=>{if(e.target===$("#modalBackdrop"))closeModal()});
+function countryRecords(){return Object.entries(state.countries).filter(([id,v])=>v.status).map(([id,v])=>({id,...v}))}
+function renderStats(){
+ const records=countryRecords(),visited=records.filter(c=>["visited","current","lived"].includes(c.status));
+ const stats=[["Countries visited",visited.length,"🌍","Your places around the world"],["Wishlist",records.filter(c=>c.status==="wishlist").length,"✨","Dream destinations"],["Trips recorded",state.trips.length,"🧳","Past and planned journeys"],["Photos saved",state.photos.length,"📸","Travel memories"],["Favourites",records.filter(c=>c.status==="favourite").length,"❤️","Favourite countries"]];
+ const markup=stats.map(s=>`<div class="stat"><div class="stat-top"><span>${s[0]}</span><span class="stat-icon">${s[2]}</span></div><div class="stat-num">${s[1]}</div><div class="stat-foot">${s[3]}</div></div>`).join("");
+ $("#homeStats").innerHTML=markup;$("#statsCards").innerHTML=markup;
+ $("#wishlistSummary").innerHTML=records.filter(c=>c.status==="wishlist").slice(0,4).map(c=>`<div class="list-row"><span>📍</span><div class="row-main"><strong>${escapeHtml(c.name||c.id)}</strong><small>${escapeHtml(c.continent||"")}</small></div></div>`).join("")||'<div class="empty">Your wishlist is waiting for its first destination.</div>';
+ $("#recentTrips").innerHTML=state.trips.slice(-3).reverse().map(tripRow).join("")||'<div class="empty">Your first adventure is waiting to be added.</div>';
+ $("#continentKey").innerHTML=CONTINENT_KEY.map(c=>`<span class="key-chip">${CONTINENTS[c].emoji} ${c}</span>`).join("");
+ const continentCounts=CONTINENT_KEY.map(c=>({name:c,n:visited.filter(x=>x.continent===c).length}));$("#continentStats").innerHTML=continentCounts.map(c=>`<div><div style="display:flex;justify-content:space-between;font-size:12px;margin:5px 0 7px"><strong>${CONTINENTS[c.name].emoji} ${c.name}</strong><span>${c.n}</span></div><div class="progress"><span style="width:${Math.min(100,c.n/10*100)}%;background:${CONTINENTS[c.name].color}"></span></div></div>`).join("");
+ const milestones=[["First steps",1],["Five countries",5],["Ten countries",10],["Twenty-five countries",25],["Fifty countries",50]];
+ $("#achievements").innerHTML=milestones.map(([name,n])=>`<div class="list-row"><span style="font-size:22px">${visited.length>=n?"🏅":"🔒"}</span><div class="row-main"><strong>${name}</strong><small>${visited.length>=n?"Unlocked!":`${visited.length}/${n} countries`}</small></div></div>`).join("");
+}
+function tripRow(t){return `<div class="list-row"><span style="font-size:23px">🧳</span><div class="row-main"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml([t.from,t.to].filter(Boolean).join(" → "))} ${t.date?"· "+escapeHtml(t.date):""}</small></div><span class="badge">${escapeHtml(t.status||"Planned")}</span></div>`}
+function renderTrips(){$("#tripGrid").innerHTML=state.trips.map((t,i)=>`<article class="trip-card" style="cursor:pointer" data-open-trip="${i}"><div class="trip-emoji">🧭</div><h3>${escapeHtml(t.name)}</h3><p>${escapeHtml([t.from,t.to].filter(Boolean).join(" → "))}</p><p style="margin-top:7px">${escapeHtml(t.date||"Date not set")} · ${escapeHtml(t.status||"Planned")}</p>${t.distance?`<p style="margin-top:5px">${Number(t.distance).toFixed(1)} km · ${escapeHtml(t.modeLabel||t.mode||"Route")}</p>`:""}${t.notes?`<p style="margin-top:8px">${escapeHtml(t.notes)}</p>`:""}<div class="actions"><button class="btn secondary small" data-view-trip="${i}">Open journey map ↗</button><button class="btn soft small" data-edit-trip="${i}">Edit</button><button class="btn danger small" data-delete-trip="${i}">Delete</button></div></article>`).join("")||'<div class="empty" style="grid-column:1/-1">No trips yet. Add your first trip to start building your travel history.</div>';
+ $$('[data-open-trip],[data-view-trip]').forEach(b=>b.onclick=e=>{e.stopPropagation();showTrip(Number(b.dataset.openTrip!==undefined?b.dataset.openTrip:b.dataset.viewTrip))});
+ $$('[data-delete-trip]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(confirm("Delete this trip?")){state.trips.splice(+b.dataset.deleteTrip,1);save();renderAll()}});
+ $$('[data-edit-trip]').forEach(b=>b.onclick=e=>{e.stopPropagation();tripModal(+b.dataset.editTrip)});
+}
+function showTrip(i){const t=state.trips[i];if(!t)return;const countries=(t.countries||[]).filter(Boolean);
+ $("#modalTitle").textContent=t.name||"Journey details";
+ $("#modalBody").innerHTML=`<div class="smalltext">${escapeHtml(t.date||"Date not set")} · ${escapeHtml(t.status||"Planned")} · ${escapeHtml(t.modeLabel||t.mode||"Trip")}</div>
+ <div style="margin:12px 0"><strong>${escapeHtml(t.from||"")}</strong> → <strong>${escapeHtml(t.to||"")}</strong></div>
+ ${t.distance?`<div class="stats" style="grid-template-columns:1fr 1fr;margin:10px 0"><div class="stat"><div class="stat-foot">ROUTE DISTANCE</div><div class="stat-num">${Number(t.distance).toFixed(0)}<span style="font-size:12px"> km</span></div></div><div class="stat"><div class="stat-foot">ESTIMATED TIME</div><div class="stat-num">${Number(t.duration||0).toFixed(1)}<span style="font-size:12px"> hrs</span></div></div></div>`:""}
+ <div class="map-wrap live-map-wrap"><div id="tripDetailMap" class="live-map"></div></div>
+ ${(t.stops||[]).length?`<h3 style="margin-top:15px">Route stop-offs</h3><p class="muted" style="font-size:13px">${(t.stops||[]).map(escapeHtml).join(" → ")}</p>`:""}
+ <h3 style="margin-top:15px">Countries on this journey</h3><p class="muted" style="font-size:13px">${countries.length?countries.map(escapeHtml).join(" · "):"No countries recorded yet. Edit this trip to add the countries you travelled through."}</p>
+ ${(t.accommodationBudget||t.transportBudget||t.fuelBudget||t.otherBudget)?`<h3 style="margin-top:15px">Trip budget</h3><div class="budget-strip"><div class="budget-cell"><small>Accommodation</small><strong>£${Number(t.accommodationBudget||0).toFixed(2)}</strong></div><div class="budget-cell"><small>Transport</small><strong>£${Number(t.transportBudget||0).toFixed(2)}</strong></div><div class="budget-cell"><small>Fuel</small><strong>£${Number(t.fuelBudget||0).toFixed(2)}</strong></div><div class="budget-cell"><small>Other</small><strong>£${Number(t.otherBudget||0).toFixed(2)}</strong></div><div class="budget-cell"><small>Total planned</small><strong>£${[t.accommodationBudget,t.transportBudget,t.fuelBudget,t.otherBudget].reduce((a,b)=>a+Number(b||0),0).toFixed(2)}</strong></div></div>`:""}
+ ${t.notes?`<h3 style="margin-top:15px">Journey notes</h3><p class="muted" style="font-size:13px">${escapeHtml(t.notes)}</p>`:""}
+ <div class="actions"><button class="btn secondary" id="editTripFromDetail">Edit trip details</button></div>`;
+ openModal();if(window.maplibregl){setTimeout(()=>createJourneyMap("tripDetailMap",t,{style:"liberty",interactive:true}),80);}
+ $("#editTripFromDetail").onclick=()=>{closeModal();tripModal(i)};
+}
+function drawRouteOnSVG(selector,r){const svg=d3.select(selector);svg.selectAll("*").remove();const focus=r.geometry?{type:"LineString",coordinates:r.geometry.coordinates}:{type:"Sphere"};const projection=d3.geoNaturalEarth1().fitExtent([[35,25],[925,445]],focus),path=d3.geoPath(projection);svg.append("path").datum({type:"Sphere"}).attr("d",path).attr("fill","#a9d9f2");if(geoFeatures.length)svg.append("g").selectAll("path").data(geoFeatures).join("path").attr("d",path).attr("fill",d=>((r.countries||[]).some(c=>String(c).toLowerCase()===String(d.name).toLowerCase())?"#f1bd4e":countryColor(d))).attr("stroke","#cbd4dd").attr("stroke-width",.55);if(r.geometry){const coords=r.geometry.coordinates.map(c=>projection(c));svg.append("path").attr("d",d3.line()(coords)).attr("fill","none").attr("stroke","#f17f69").attr("stroke-width",4).attr("stroke-linecap","round").attr("stroke-linejoin","round")} (r.coords||[]).forEach((c,i)=>{const p=projection(c);svg.append("circle").attr("cx",p[0]).attr("cy",p[1]).attr("r",6).attr("fill",i===0?"#35b7aa":i===(r.coords||[]).length-1?"#f17f69":"#5578e8").attr("stroke","white").attr("stroke-width",2)})}
+
+function tripModal(index=-1){const t=index>=0?state.trips[index]:{};$("#modalTitle").textContent=index>=0?"Edit trip":"Add a trip";$("#modalBody").innerHTML=`<div class="form-grid"><div class="field full"><label>TRIP NAME</label><input id="tName" value="${escapeHtml(t.name||"")}" placeholder="e.g. Summer road trip"></div><div class="field"><label>FROM</label><input id="tFrom" value="${escapeHtml(t.from||"")}"></div><div class="field"><label>TO</label><input id="tTo" value="${escapeHtml(t.to||"")}"></div><div class="field"><label>START DATE</label><input type="date" id="tDate" value="${escapeHtml(t.date||"")}"></div><div class="field"><label>STATUS</label><select id="tStatus"><option>Planned</option><option>In progress</option><option>Completed</option></select></div><div class="field full"><label>PLACES TO VISIT IN ORDER (COMMA-SEPARATED)</label><input id="tStops" value="${escapeHtml((t.stops||[]).join(", "))}" placeholder="Paris, Munich, Venice"></div><div class="field full"><label>COUNTRIES VISITED / TO VISIT (COMMA-SEPARATED)</label><input id="tCountries" value="${escapeHtml((t.countries||[]).join(", "))}" placeholder="France, Germany, Austria"></div><div class="field"><label>ACCOMMODATION BUDGET (£)</label><input type="number" min="0" step="0.01" id="tAccommodation" value="${Number(t.accommodationBudget||0)}"></div><div class="field"><label>TRANSPORT BUDGET (£)</label><input type="number" min="0" step="0.01" id="tTransport" value="${Number(t.transportBudget||0)}"></div><div class="field"><label>FUEL BUDGET (£)</label><input type="number" min="0" step="0.01" id="tFuel" value="${Number(t.fuelBudget||0)}"></div><div class="field"><label>OTHER COSTS (£)</label><input type="number" min="0" step="0.01" id="tOther" value="${Number(t.otherBudget||0)}"></div><div class="field full"><label>NOTES</label><textarea id="tNotes">${escapeHtml(t.notes||"")}</textarea></div></div><div class="actions"><button class="btn" id="saveTrip">Save trip</button></div>`;
+ $("#tStatus").value=t.status||"Planned";$("#saveTrip").onclick=()=>{const obj={name:$("#tName").value.trim(),from:$("#tFrom").value.trim(),to:$("#tTo").value.trim(),date:$("#tDate").value,status:$("#tStatus").value,notes:$("#tNotes").value,accommodationBudget:Number($("#tAccommodation").value)||0,transportBudget:Number($("#tTransport").value)||0,fuelBudget:Number($("#tFuel").value)||0,otherBudget:Number($("#tOther").value)||0,countries:$("#tCountries").value.split(",").map(x=>x.trim()).filter(Boolean),stops:$("#tStops").value.split(",").map(x=>x.trim()).filter(Boolean),completionApplied:!!t.completionApplied,...(t.geometry?{geometry:t.geometry,coords:t.coords,distance:t.distance,duration:t.duration,mode:t.mode,modeLabel:t.modeLabel,pois:t.pois||[]}: {})};if(!obj.name){toast("Please enter a trip name");return}if(index>=0)state.trips[index]=obj;else state.trips.push(obj);if(obj.status==="Completed"&&!t.completionApplied){obj.countries.forEach(name=>{const f=geoFeatures.find(x=>x.name.toLowerCase()===name.toLowerCase());if(f){const old=state.countries[f.id]||{};state.countries[f.id]={...old,name:f.name,continent:f.continent,status:"visited",firstVisit:old.firstVisit||obj.date||"",lastVisit:obj.date||old.lastVisit||"",visits:Number(old.visits||0)+1}}});obj.completionApplied=true}save();closeModal();renderAll();toast("Trip saved")};openModal()}
+$("#addTripBtn").onclick=()=>tripModal();
+function renderCountryGrid(){if(!geoFeatures.length){$("#countryGrid").innerHTML='<div class="empty" style="grid-column:1/-1">The country list will appear once map data has loaded.</div>';return}
+ const q=$("#countrySearch").value.toLowerCase(),filter=$("#statusFilter").value;
+ const list=geoFeatures.filter(f=>f.name.toLowerCase().includes(q)&&(!filter||filter==="all"||countryStatus(f.id)===filter));
+ $("#countryCount").textContent=`${list.length} countries shown`;
+ const card=f=>{const status=countryStatus(f.id);return `<div class="country-item"><span class="flag" aria-hidden="true">${countryFlagImage(f.name,f.id)}</span><span class="country-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}<small class="country-status">${status?escapeHtml(status.replace("current","travelling")):"Not tracked"}</small></span><select aria-label="Set ${escapeHtml(f.name)} status" data-country="${f.id}"><option value="">Not tracked</option><option value="visited">Visited</option><option value="wishlist">Wishlist</option><option value="current">Travelling</option><option value="lived">Lived in</option><option value="favourite">Favourite</option></select></div>`};
+ if(filter!=="all"){$("#countryGrid").innerHTML=list.map(card).join("")||'<div class="empty" style="grid-column:1/-1">No countries in this category yet.</div>'}
+ else {const groups=[["Visited","visited"],["Wishlist","wishlist"],["Currently travelling","current"],["Lived in","lived"],["Favourites","favourite"],["Not yet tracked",""]];$("#countryGrid").innerHTML=groups.map(([label,status])=>{const items=list.filter(f=>countryStatus(f.id)===status);return items.length?`<div style="grid-column:1/-1;margin-top:10px"><h3>${label} <span class="smalltext">(${items.length})</span></h3></div>${items.map(card).join("")}`:""}).join("")||'<div class="empty">No countries match your search.</div>'}
+ $$('[data-country]').forEach(sel=>{sel.value=countryStatus(sel.dataset.country);sel.onchange=()=>{const f=geoFeatures.find(x=>x.id===sel.dataset.country);countrySet(f.id,sel.value);toast("Country status updated")}})
+}
+$("#countrySearch").oninput=renderCountryGrid;$("#statusFilter").onchange=renderCountryGrid;
+function renderPhotos(){$("#photoGrid").innerHTML=state.photos.map((p,i)=>`<div class="photo-card"><img data-photo="${escapeHtml(p.id)}" alt="${escapeHtml(p.name||"Travel photo")}"><div class="photo-meta"><strong>${escapeHtml(p.name||"Travel memory")}</strong>${escapeHtml(p.location||"Location not assigned")} · ${escapeHtml(p.date||"Date unknown")}<div class="actions"><button class="btn soft small" data-photo-edit="${i}">Edit details</button><button class="btn danger small" data-photo-delete="${i}">Delete</button></div></div></div>`).join("")||'<div class="empty" style="grid-column:1/-1">Your photo atlas is empty. Upload some travel memories to get started.</div>';
+ state.photos.forEach(async p=>{const rec=await dbGet(p.id);const img=document.querySelector(`[data-photo="${CSS.escape(p.id)}"]`);if(img&&rec?.blob)img.src=URL.createObjectURL(rec.blob);else if(img&&p.dataUrl)img.src=p.dataUrl});
+ $$("[data-photo-edit]").forEach(b=>b.onclick=()=>photoModal(+b.dataset.photoEdit));
+ $$('[data-photo-delete]').forEach(b=>b.onclick=()=>{const i=+b.dataset.photoDelete,p=state.photos[i];if(!p)return;if(confirm(`Permanently delete photo “${p.name||"Travel memory"}”?`)){dbDelete(p.id);state.photos.splice(i,1);save();renderPhotos();renderPhotoMap();renderStats();toast("Photo deleted")}});
+}
+function photoModal(i){const p=state.photos[i];$("#modalTitle").textContent="Photo details";$("#modalBody").innerHTML=`<div class="form-grid"><div class="field full"><label>PHOTO TITLE</label><input id="pName" value="${escapeHtml(p.name||"")}"></div><div class="field"><label>LOCATION</label><input id="pLocation" value="${escapeHtml(p.location||"")}" placeholder="City, country"></div><div class="field"><label>DATE</label><input id="pDate" type="date" value="${escapeHtml(p.date||"")}"></div><div class="field"><label>LATITUDE</label><input id="pLat" type="number" step="any" value="${p.lat??""}" placeholder="e.g. 51.5072"></div><div class="field"><label>LONGITUDE</label><input id="pLon" type="number" step="any" value="${p.lon??""}" placeholder="e.g. -0.1276"></div><div class="field full"><label>CAPTION</label><textarea id="pCaption">${escapeHtml(p.caption||"")}</textarea></div></div><div class="actions"><button class="btn" id="savePhoto">Save details</button></div>`;$("#savePhoto").onclick=()=>{Object.assign(p,{name:$("#pName").value,location:$("#pLocation").value,date:$("#pDate").value,lat:$("#pLat").value===""?null:Number($("#pLat").value),lon:$("#pLon").value===""?null:Number($("#pLon").value),caption:$("#pCaption").value});save();closeModal();renderPhotos();renderPhotoMap()};openModal()}
+$("#photoUpload").onchange=async e=>{const files=[...e.target.files];for(const file of files){if(!file.type.startsWith("image/"))continue;const id="photo-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);const meta=await readImageMetadata(file);const item={id,name:file.name.replace(/\.[^.]+$/,""),location:meta.location||"",date:meta.date||"",caption:"",lat:meta.lat??null,lon:meta.lon??null};const ok=await dbPut({id,blob:file});if(!ok){const dataUrl=await fileToDataURL(file);item.dataUrl=dataUrl}state.photos.push(item)}save();renderPhotos();renderPhotoMap();toast(`${files.length} photo(s) added`);e.target.value=""};
+function fileToDataURL(file){return new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(file)})}
+async function readImageMetadata(file){const out={};if(file.lastModified)out.date=new Date(file.lastModified).toISOString().slice(0,10);if(!/jpe?g/i.test(file.type))return out;try{const buf=await file.slice(0,Math.min(file.size,2000000)).arrayBuffer();const v=new DataView(buf);let off=2;while(off<v.byteLength-4){if(v.getUint8(off)!==0xff)break;const marker=v.getUint8(off+1),len=v.getUint16(off+2);if(marker===0xe1&&v.getUint32(off+4)===0x45786966){const tiff=off+10,le=v.getUint16(tiff)===0x4949,base=tiff;const u16=(p)=>v.getUint16(p,le),u32=(p)=>v.getUint32(p,le);const ifd=base+u32(base+4),n=u16(ifd);let gpsPtr=0;for(let j=0;j<n;j++){const p=ifd+2+j*12,tag=u16(p);if(tag===0x8825)gpsPtr=base+u32(p+8);if(tag===0x9003){const ptr=base+u32(p+8);const str=new TextDecoder().decode(new Uint8Array(buf,ptr,20)).replace(/\0/g,"");const m=str.match(/(\d{4}):(\d{2}):(\d{2})/);if(m)out.date=`${m[1]}-${m[2]}-${m[3]}`}}if(gpsPtr){const gn=u16(gpsPtr);let lat=null,lon=null,latRef="",lonRef="";for(let j=0;j<gn;j++){const p=gpsPtr+2+j*12,tag=u16(p),type=u16(p+2),count=u32(p+4),val=base+u32(p+8);if(tag===1)latRef=String.fromCharCode(v.getUint8(p+8));if(tag===3)lonRef=String.fromCharCode(v.getUint8(p+8));if((tag===2||tag===4)&&type===5&&count===3){const vals=[0,1,2].map(k=>{const q=val+k*8;return u32(q)/u32(q+4)});const dec=vals[0]+vals[1]/60+vals[2]/3600;if(tag===2)lat=dec;else lon=dec}}if(lat!==null&&lon!==null){if(latRef==="S")lat=-lat;if(lonRef==="W")lon=-lon;out.lat=lat;out.lon=lon;out.location=`GPS ${lat.toFixed(4)}, ${lon.toFixed(4)}`}}break}off+=2+len}}catch(err){console.info("No readable EXIF metadata",err)}return out}
+function renderJournal(){$("#journalList").innerHTML=state.journal.slice().reverse().map((j,i)=>`<div class="list-row"><span style="font-size:22px">📖</span><div class="row-main"><strong>${escapeHtml(j.title)}</strong><small>${escapeHtml(j.location||"Somewhere")}${j.date?" · "+escapeHtml(j.date):""}</small><small>${escapeHtml(j.text||"").slice(0,120)}</small>${(j.photoIds||[]).length?`<small>📸 ${(j.photoIds||[]).length} attached photo(s)</small>`:""}${j.country?`<small>${escapeHtml(j.country)}</small>`:""}</div><button class="btn soft small" data-jedit="${state.journal.length-1-i}">Edit</button><button class="btn danger small" data-jdelete="${state.journal.length-1-i}">Delete</button></div>`).join("")||'<div class="empty">No journal entries yet. Capture the story behind your next adventure.</div>';
+ $$('[data-jedit]').forEach(b=>b.onclick=()=>journalModal(+b.dataset.jedit));
+ $$('[data-jdelete]').forEach(b=>b.onclick=()=>{const i=+b.dataset.jdelete;if(confirm("Permanently delete this journal entry?")){state.journal.splice(i,1);save();renderJournal();renderTimeline();toast("Journal entry deleted")}})}
+function journalModal(i=-1){const j=i>=0?state.journal[i]:{};$("#modalTitle").textContent=i>=0?"Edit journal entry":"New journal entry";$("#modalBody").innerHTML=`<div class="form-grid"><div class="field full"><label>TITLE</label><input id="jTitle" value="${escapeHtml(j.title||"")}"></div><div class="field"><label>DATE</label><input id="jDate" type="date" value="${escapeHtml(j.date||new Date().toISOString().slice(0,10))}"></div><div class="field"><label>LOCATION</label><input id="jLocation" value="${escapeHtml(j.location||"")}"></div><div class="field"><label>LINK COUNTRY</label><select id="jCountry"><option value="">No country linked</option>${geoFeatures.map(f=>`<option value="${escapeHtml(f.name)}">${countryFlag(f.name)} ${escapeHtml(f.name)}</option>`).join("")}</select></div><div class="field"><label>LINK TRIP</label><select id="jTrip"><option value="">No trip linked</option>${state.trips.map((t,k)=>`<option value="${k}">${escapeHtml(t.name)}</option>`).join("")}</select></div><div class="field full"><label>ATTACH PHOTOS</label><select id="jPhotos" multiple style="min-height:85px">${state.photos.map(p=>`<option value="${escapeHtml(p.id)}" ${(j.photoIds||[]).includes(p.id)?"selected":""}>${escapeHtml(p.name||"Travel photo")}</option>`).join("")}</select><small class="smalltext">Hold Ctrl (Windows) or Command (Mac) to select multiple photos.</small></div><div class="field full"><label>YOUR STORY</label><textarea id="jText" style="min-height:140px">${escapeHtml(j.text||"")}</textarea></div></div><div class="actions"><button class="btn" id="saveJournal">Save entry</button></div>`;$("#jCountry").value=j.country||"";$("#jTrip").value=j.tripIndex??"";$("#saveJournal").onclick=()=>{const obj={title:$("#jTitle").value.trim(),date:$("#jDate").value,location:$("#jLocation").value,country:$("#jCountry").value,tripIndex:$("#jTrip").value===""?null:Number($("#jTrip").value),photoIds:[...$("#jPhotos").selectedOptions].map(o=>o.value),text:$("#jText").value};if(!obj.title){toast("Add a title first");return}if(i>=0)state.journal[i]=obj;else state.journal.push(obj);save();closeModal();renderJournal();renderTimeline()};openModal()}
+$("#addJournalBtn").onclick=()=>journalModal();
+function renderSaved(){$("#savedList").innerHTML=state.places.filter(p=>p.saved).map((p,i)=>`<div class="list-row"><span style="font-size:22px">${p.emoji||"📍"}</span><div class="row-main"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.country||"")} · ${escapeHtml(p.category||"")}</small></div><button class="btn danger small" data-unsave="${i}">Remove</button></div>`).join("")||'<div class="empty">No saved places yet. Discover somewhere to add to your list.</div>';$$("[data-unsave]").forEach(b=>b.onclick=()=>{const p=state.places.filter(x=>x.saved)[+b.dataset.unsave];p.saved=false;save();renderSaved()})}
+
+function renderPassport(){if(!$("#passportGrid"))return;const q=($("#passportSearch")?.value||"").toLowerCase();const records=geoFeatures.filter(f=>{const c=state.countries[f.id]||{};return c.status||c.firstVisit||c.notes||c.favouritePlaces?.length||c.attractions?.length||c.photoIds?.length}).filter(f=>f.name.toLowerCase().includes(q));$("#passportGrid").innerHTML=records.map(f=>{const c=state.countries[f.id]||{};return `<article class="passport-card" data-passport-country="${f.id}"><div style="font-size:27px">${countryFlag(f.name)}</div><strong>${escapeHtml(f.name)}</strong><div class="smalltext">${escapeHtml(c.status||"Memory saved")} · ${Number(c.visits||0)} visit(s)</div><div class="smalltext">${c.rating?`★ ${c.rating}/5`:"Not rated"} · 📸 ${(c.photoIds||[]).length}</div></article>`}).join("")||'<div class="empty" style="grid-column:1/-1">Your digital passport is ready. Mark a country on My World or add a memory to create its page.</div>';$$('[data-passport-country]').forEach(el=>el.onclick=()=>{const f=geoFeatures.find(x=>x.id===el.dataset.passportCountry);if(f)showCountry(f)})}
+function renderTimeline(){if(!$("#timelineList"))return;const events=[];state.trips.forEach(t=>events.push({date:t.date||"",kind:"Trip",title:t.name||"Journey",detail:[ [t.from,t.to].filter(Boolean).join(" → "),(t.countries||[]).join(", ") ].filter(Boolean).join(" · "),icon:"🧳"}));state.journal.forEach(j=>events.push({date:j.date||"",kind:"Journal",title:j.title,detail:[j.location,j.country,j.text].filter(Boolean).join(" · "),icon:"📖"}));state.photos.forEach(p=>events.push({date:p.date||"",kind:"Photo",title:p.name||"Travel photo",detail:p.location||p.caption||"",icon:"📸"}));Object.values(state.countries).forEach(c=>{if(c.firstVisit)events.push({date:c.firstVisit,kind:"Country",title:`First visit: ${c.name||"Country"}`,detail:c.continent||"",icon:"🌍"})});events.sort((a,b)=>(b.date||"0000").localeCompare(a.date||"0000"));const years=[...new Set(events.map(e=>e.date?.slice(0,4)).filter(Boolean))].sort().reverse();const yearEl=$("#timelineYear"),prev=yearEl.value;yearEl.innerHTML='<option value="all">All years</option>'+years.map(y=>`<option value="${y}">${y}</option>`).join("");yearEl.value=years.includes(prev)?prev:"all";const y=yearEl.value,q=($("#timelineCountry").value||"").toLowerCase();const filtered=events.filter(e=>(y==="all"||e.date.startsWith(y))&&(`${e.title} ${e.detail} ${e.kind}`).toLowerCase().includes(q));$("#timelineList").innerHTML=filtered.map(e=>`<div class="timeline-item"><div class="timeline-date">${escapeHtml(e.date||"Date unknown")}</div><div class="timeline-body"><strong>${e.icon} ${escapeHtml(e.title)}</strong><small>${escapeHtml(e.kind)}${e.detail?" · "+escapeHtml(e.detail):""}</small></div></div>`).join("")||'<div class="empty">No matching travel history yet. Add trips, photos or journal entries to build your timeline.</div>'}
+function renderPhotoMap(){const svg=d3.select("#photoWorldMap");if(svg.empty())return;svg.selectAll("*").remove();const width=960,height=470,projection=d3.geoNaturalEarth1().fitExtent([[10,12],[950,458]],{type:"Sphere"}),path=d3.geoPath(projection);svg.append("path").datum({type:"Sphere"}).attr("d",path).attr("fill","#a9d9f2");if(geoFeatures.length)svg.append("g").selectAll("path").data(geoFeatures).join("path").attr("d",path).attr("fill","#fff").attr("stroke","#cbd4dd").attr("stroke-width",.6);const pins=state.photos.filter(p=>Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lon))&&p.lat!==null&&p.lon!==null);svg.selectAll("circle").data(pins).join("circle").attr("class","photo-pin").attr("cx",p=>projection([Number(p.lon),Number(p.lat)])[0]).attr("cy",p=>projection([Number(p.lon),Number(p.lat)])[1]).attr("r",6).append("title").text(p=>p.name||"Travel photo");svg.selectAll("circle").on("click",(event,p)=>{const i=state.photos.findIndex(x=>x.id===p.id);photoModal(i)});$("#photoMapList").innerHTML=pins.map(p=>`<div class="list-row"><span>📍</span><div class="row-main"><strong>${escapeHtml(p.name||"Travel photo")}</strong><small>${escapeHtml(p.location||`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`)} · ${escapeHtml(p.date||"Date unknown")}</small></div></div>`).join("")||'<div class="empty">No GPS-positioned photos yet. Edit a photo and enter its latitude and longitude to pin it here.</div>'}
+function renderAdvancedStats(){const el=$("#advancedStats");if(!el)return;const visited=Object.values(state.countries).filter(c=>["visited","current","lived"].includes(c.status)).length;const total=geoFeatures.length||null;const distance=state.trips.reduce((sum,t)=>sum+Number(t.distance||0),0);const completed=state.trips.filter(t=>t.status==="Completed").length;const countriesByVisits=Object.values(state.countries).filter(c=>c.name).sort((a,b)=>Number(b.visits||0)-Number(a.visits||0)).slice(0,5);const byYear={};state.trips.forEach(t=>{if(t.date)byYear[t.date.slice(0,4)]=(byYear[t.date.slice(0,4)]||0)+1});el.innerHTML=`<div class="stats" style="margin:0;grid-template-columns:repeat(5,minmax(0,1fr))"><div class="stat"><div class="stat-foot">WORLD COUNTRIES VISITED</div><div class="stat-num">${visited}${total?`<span style="font-size:13px"> / ${total}</span>`:""}</div><div class="progress"><span style="width:${total?Math.min(100,visited/total*100):0}%"></span></div><small>${total?`${(visited/total*100).toFixed(1)}% of mapped countries`:"Map data required for percentage"}</small></div><div class="stat"><div class="stat-foot">COUNTRIES REMAINING</div><div class="stat-num">${total?Math.max(0,total-visited):"—"}</div><small>Based on mapped country boundaries</small></div><div class="stat"><div class="stat-foot">RECORDED DISTANCE</div><div class="stat-num">${distance.toFixed(0)}<span style="font-size:13px"> km</span></div><small>From saved route estimates</small></div><div class="stat"><div class="stat-foot">COMPLETED TRIPS</div><div class="stat-num">${completed}</div><small>Marked completed</small></div><div class="stat"><div class="stat-foot">CONTINENTS TOUCHED</div><div class="stat-num">${new Set(Object.values(state.countries).filter(c=>["visited","current","lived"].includes(c.status)).map(c=>c.continent).filter(Boolean)).size}</div><small>Based on country records</small></div></div><div class="two-col"><div><h3>Most visited countries</h3>${countriesByVisits.map(c=>`<div class="list-row"><span class="flag">${countryFlag(c.name)}</span><div class="row-main"><strong>${escapeHtml(c.name)}</strong><small>${Number(c.visits||0)} recorded visits</small></div></div>`).join("")||'<p class="smalltext">Add visit counts in your country passports to see this ranking.</p>'}<h3 style="margin-top:15px">Favourite destinations</h3>${Object.values(state.countries).filter(c=>c.status==="favourite").map(c=>`<div class="list-row"><span class="flag">${countryFlag(c.name)}</span><div class="row-main"><strong>${escapeHtml(c.name||"Country")}</strong><small>${escapeHtml(c.continent||"")}</small></div></div>`).join("")||'<p class="smalltext">Mark a country as a favourite to see it here.</p>'}</div><div><h3>Trips recorded by year</h3>${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([year,n])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><strong>${year}</strong><span>${n} trip(s)</span></div><div class="progress"><span style="width:${Math.min(100,n/Math.max(1,...Object.values(byYear))*100)}%"></span></div></div>`).join("")||'<p class="smalltext">Add dated trips to see annual activity.</p>'}</div></div>`}
+
+$("#passportSearch")?.addEventListener("input",renderPassport);$("#timelineYear")?.addEventListener("change",renderTimeline);$("#timelineCountry")?.addEventListener("input",renderTimeline);
+function renderAll(){renderStats();renderTrips();renderPhotos();renderJournal();renderSaved();renderPassport();renderTimeline();renderPhotoMap();renderAdvancedStats();if(geoFeatures.length){renderMap("#homeMap",true);renderMap("#worldMap",true);renderCountryGrid()}}
+function routeMapPreview(){if(window.maplibregl)initRouteMap()}
+let lastRoute=null;
+// MapLibre-powered real-world maps. Vector tile styles supply road geometry and correctly
+// placed road labels; route and stop markers are independent GeoJSON overlays.
+const MAP_STYLES={
+ liberty:'https://tiles.openfreemap.org/styles/liberty',
+ dark:'https://tiles.openfreemap.org/styles/dark',
+ positron:'https://tiles.openfreemap.org/styles/positron',
+ bright:'https://tiles.openfreemap.org/styles/bright',
+ satellite:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'}},layers:[{id:'imagery',type:'raster',source:'imagery'}]},
+ terrain:{version:8,sources:{terrain:{type:'raster',tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png','https://b.tile.opentopomap.org/{z}/{x}/{y}.png','https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA)'}},layers:[{id:'terrain',type:'raster',source:'terrain'}]}
+};
+let routeMapInstance=null,tripMapInstance=null,routeMapData=null,gpsStartCoords=null,gpsMapMarker=null;
+
+function showGpsOnMap(coords){
+ if(!routeMapInstance||!window.maplibregl||!coords)return;
+ const el=document.createElement('div');el.className='gps-map-marker';el.innerHTML='<span></span>';el.title='Your current GPS location';
+ if(gpsMapMarker)gpsMapMarker.remove();
+ gpsMapMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(coords).addTo(routeMapInstance);
+ routeMapInstance.flyTo({center:coords,zoom:Math.max(routeMapInstance.getZoom(),12),essential:true});
+}
+function useGpsForRouteStart(){
+ const status=document.getElementById('gpsStatus'),button=document.getElementById('useGpsStart');
+ if(!navigator.geolocation){if(status)status.textContent='GPS location is not available in this browser.';return}
+ if(button){button.disabled=true;button.textContent='Finding location…'}
+ if(status)status.textContent='Waiting for your device to share its location…';
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  gpsStartCoords=[pos.coords.longitude,pos.coords.latitude];
+  const accuracy=Math.round(pos.coords.accuracy||0);let label=`GPS location (${gpsStartCoords[1].toFixed(5)}, ${gpsStartCoords[0].toFixed(5)})`;
+  try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${gpsStartCoords[1]}&lon=${gpsStartCoords[0]}`);if(r.ok){const d=await r.json();const a=d.address||{};label=[a.suburb||a.neighbourhood||a.village||a.town||a.city||a.county,a.state,a.country].filter(Boolean).join(', ')||label}}catch(e){}
+  document.getElementById('routeFrom').value=label;
+  if(status)status.textContent=`GPS start set · accuracy about ${accuracy} m. This precise position will be used for your route.`;
+  if(button){button.disabled=false;button.textContent='◎ Refresh GPS location'}
+  if(!routeMapInstance)initRouteMap();showGpsOnMap(gpsStartCoords);
+ },err=>{const msg=err.code===1?'Location permission was denied. Allow location access in your browser settings.':err.code===2?'Your device could not determine its location.':'GPS request timed out. Try again.';if(status)status.textContent=msg;if(button){button.disabled=false;button.textContent='◎ Try GPS again'}}, {enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+}
+
+function mapStyleValue(v){return MAP_STYLES[v]||MAP_STYLES.liberty}
+function createJourneyMap(containerId,journey,{style='liberty',interactive=true}={}){
+ const el=document.getElementById(containerId);if(!el||!window.maplibregl)return null;
+ const map=new maplibregl.Map({container:el,style:mapStyleValue(style),center:[0,25],zoom:1.5,attributionControl:true,cooperativeGestures:true,dragRotate:interactive,touchZoomRotate:interactive,scrollZoom:interactive});
+ map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:true}),'top-right');
+ map.on('load',()=>{if(journey?.geometry)showRouteOnMap(map,journey);else if(journey?.coords?.length)fitJourneyCoords(map,journey.coords)});
+ map.on('error',e=>{console.warn('Map tile/style error',e.error||e);const status=document.getElementById('routeMapStatus');if(status)status.textContent='Map tiles are temporarily unavailable. Check your connection.'});
+ return map;
+}
+function fitJourneyCoords(map,coords){if(!map||!coords?.length)return;const b=new maplibregl.LngLatBounds();coords.forEach(c=>b.extend(c));if(!b.isEmpty())map.fitBounds(b,{padding:65,maxZoom:13,duration:700})}
+function showRouteOnMap(map,r){if(!map||!r)return;routeMapData=r;const draw=()=>{
+ const line={type:'Feature',properties:{name:'Planned route'},geometry:r.geometry||{type:'LineString',coordinates:r.coords||[]}};
+ const fc={type:'FeatureCollection',features:[line]};
+ if(map.getSource('journey-route')){map.getSource('journey-route').setData(fc)}else{
+  map.addSource('journey-route',{type:'geojson',data:fc});
+  map.addLayer({id:'journey-route-casing',type:'line',source:'journey-route',paint:{'line-color':'#101827','line-width':8,'line-opacity':0.72,'line-blur':0.3}});
+  map.addLayer({id:'journey-route-line',type:'line',source:'journey-route',paint:{'line-color':'#ff784f','line-width':4.5,'line-opacity':0.98,'line-dasharray':[1.2,0.15]}});
+ }
+ const points=(r.coords||[]).map((c,i)=>({type:'Feature',properties:{label:i===0?'Start':i===r.coords.length-1?'Destination':`Stop ${i}` ,kind:i===0?'start':i===r.coords.length-1?'end':'stop'},geometry:{type:'Point',coordinates:c}}));
+ const pointData={type:'FeatureCollection',features:points};
+ if(map.getSource('journey-points'))map.getSource('journey-points').setData(pointData);else{
+  map.addSource('journey-points',{type:'geojson',data:pointData});
+  map.addLayer({id:'journey-points-circles',type:'circle',source:'journey-points',paint:{'circle-radius':8,'circle-color':['match',['get','kind'],'start','#21b88a','end','#ed5d55','#477be8'],'circle-stroke-color':'#ffffff','circle-stroke-width':2.5}});
+  map.addLayer({id:'journey-points-labels',type:'symbol',source:'journey-points',layout:{'text-field':['get','label'],'text-font':['Open Sans Bold','Arial Unicode MS Bold'],'text-size':12,'text-offset':[0,1.5],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#17243a','text-halo-color':'#ffffff','text-halo-width':1.5}});
+ }
+ const routeCoords=r.geometry?.coordinates||r.coords||[];
+ if(routeCoords.length){
+  const carPoint=routeCoords[Math.floor((routeCoords.length-1)/2)];
+  if(!map.__carMarker){const car=document.createElement('div');car.className='car-map-marker';car.textContent='🚗';car.title='Your journey';map.__carMarker=new maplibregl.Marker({element:car,anchor:'center'}).setLngLat(carPoint).addTo(map)}else map.__carMarker.setLngLat(carPoint);
+  const bounds=new maplibregl.LngLatBounds();routeCoords.forEach(c=>bounds.extend(c));map.fitBounds(bounds,{padding:75,maxZoom:12,duration:700});
+ }else fitJourneyCoords(map,r.coords||[]);
+ };
+ if(map.isStyleLoaded())draw();else map.once('load',draw);
+}
+function initRouteMap(){if(routeMapInstance)return routeMapInstance;routeMapInstance=createJourneyMap('routeMap',lastRoute,{style:document.getElementById('routeMapStyle')?.value||'liberty'});return routeMapInstance}
+function applyMapLayerToggles(map){if(!map?.getStyle)return;const roads=document.getElementById('toggleRoads')?.checked!==false,labels=document.getElementById('toggleRoadLabels')?.checked!==false,route=document.getElementById('toggleRouteLine')?.checked!==false;for(const layer of map.getStyle().layers||[]){const id=(layer.id||'').toLowerCase(),source=(layer['source-layer']||'').toLowerCase();if(source.includes('transportation')||/road|street|highway/.test(id)){const isLabel=source.includes('name')||/label|name/.test(id);try{map.setLayoutProperty(layer.id,'visibility',isLabel?(labels?'visible':'none'):(roads?'visible':'none'))}catch{}}}for(const id of ['journey-route-casing','journey-route-line','journey-points-circles','journey-points-labels'])if(map.getLayer(id)){const show=id.startsWith('journey-route')?route:true;map.setLayoutProperty(id,'visibility',show?'visible':'none')}}
+function switchRouteMapStyle(style){if(!routeMapInstance)return;const center=routeMapInstance.getCenter(),zoom=routeMapInstance.getZoom(),bearing=routeMapInstance.getBearing(),pitch=routeMapInstance.getPitch();routeMapInstance.setStyle(mapStyleValue(style));routeMapInstance.once('style.load',()=>{routeMapInstance.jumpTo({center,zoom,bearing,pitch});if(routeMapData)showRouteOnMap(routeMapInstance,routeMapData);applyMapLayerToggles(routeMapInstance)})}
+function setRouteMapStatus(msg){const el=document.getElementById('routeMapStatus');if(el)el.textContent=msg}
+
+function renderWaypointEditor(){const el=$("#waypointList");if(!el)return;const stops=$("#routeStops").value.split(",").map(x=>x.trim()).filter(Boolean);$("#waypointSummary").textContent=`Show stop-off locations (${stops.length})`;el.innerHTML=stops.map((name,i)=>`<div class="list-row"><span class="badge">${i+1}</span><div class="row-main"><strong>${escapeHtml(name)}</strong></div><button class="btn soft small" data-way-up="${i}" ${i===0?"disabled":""}>↑</button><button class="btn soft small" data-way-down="${i}" ${i===stops.length-1?"disabled":""}>↓</button><button class="btn danger small" data-way-remove="${i}">×</button></div>`).join("");$$("[data-way-up]").forEach(b=>b.onclick=()=>moveWaypoint(+b.dataset.wayUp,-1));$$("[data-way-down]").forEach(b=>b.onclick=()=>moveWaypoint(+b.dataset.wayDown,1));$$("[data-way-remove]").forEach(b=>b.onclick=()=>{const a=$("#routeStops").value.split(",").map(x=>x.trim()).filter(Boolean);a.splice(+b.dataset.wayRemove,1);$("#routeStops").value=a.join(", ");renderWaypointEditor()})}
+function moveWaypoint(i,delta){const a=$("#routeStops").value.split(",").map(x=>x.trim()).filter(Boolean),j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];$("#routeStops").value=a.join(", ");renderWaypointEditor()}
+$("#routeStops").addEventListener("input",renderWaypointEditor);renderWaypointEditor();
+const CAPITAL_FALLBACKS={"United Kingdom":"London","France":"Paris","Germany":"Berlin","Spain":"Madrid","Portugal":"Lisbon","Italy":"Rome","Ireland":"Dublin","Belgium":"Brussels","Netherlands":"Amsterdam","Luxembourg":"Luxembourg","Switzerland":"Bern","Austria":"Vienna","Denmark":"Copenhagen","Norway":"Oslo","Sweden":"Stockholm","Finland":"Helsinki","Iceland":"Reykjavik","Poland":"Warsaw","Czechia":"Prague","Czech Republic":"Prague","Slovakia":"Bratislava","Hungary":"Budapest","Romania":"Bucharest","Bulgaria":"Sofia","Greece":"Athens","Croatia":"Zagreb","Slovenia":"Ljubljana","Serbia":"Belgrade","Bosnia and Herzegovina":"Sarajevo","Montenegro":"Podgorica","Albania":"Tirana","North Macedonia":"Skopje","Ukraine":"Kyiv","Belarus":"Minsk","Russia":"Moscow","Turkey":"Ankara","Türkiye":"Ankara","Estonia":"Tallinn","Latvia":"Riga","Lithuania":"Vilnius","United States":"Washington, D.C.","United States of America":"Washington, D.C.","Canada":"Ottawa","Mexico":"Mexico City","Brazil":"Brasilia","Argentina":"Buenos Aires","Chile":"Santiago","Peru":"Lima","Colombia":"Bogota","Costa Rica":"San Jose","Panama":"Panama City","China":"Beijing","Japan":"Tokyo","South Korea":"Seoul","India":"New Delhi","Thailand":"Bangkok","Vietnam":"Hanoi","Cambodia":"Phnom Penh","Laos":"Vientiane","Malaysia":"Kuala Lumpur","Singapore":"Singapore","Indonesia":"Jakarta","Philippines":"Manila","Australia":"Canberra","New Zealand":"Wellington","South Africa":"Pretoria","Egypt":"Cairo","Morocco":"Rabat","Kenya":"Nairobi","Tanzania":"Dodoma","Ghana":"Accra","Nigeria":"Abuja","Senegal":"Dakar","Namibia":"Windhoek","Botswana":"Gaborone","Zimbabwe":"Harare","Zambia":"Lusaka","Saudi Arabia":"Riyadh","United Arab Emirates":"Abu Dhabi","Qatar":"Doha","Oman":"Muscat","Jordan":"Amman","Israel":"Jerusalem","Lebanon":"Beirut","Iraq":"Baghdad","Iran":"Tehran","Kazakhstan":"Astana","Uzbekistan":"Tashkent","Georgia":"Tbilisi","Armenia":"Yerevan","Azerbaijan":"Baku","Cuba":"Havana","Jamaica":"Kingston","Dominican Republic":"Santo Domingo","Ecuador":"Quito","Bolivia":"Sucre","Paraguay":"Asuncion","Uruguay":"Montevideo","Guyana":"Georgetown","Suriname":"Paramaribo"};
+async function addCountryCapitals(){
+ const countries=$("#routeCountries").value.split(",").map(x=>x.trim()).filter(Boolean);
+ if(!countries.length)return;
+ const existing=$("#routeStops").value.split(",").map(x=>x.trim()).filter(Boolean),added=[];
+ for(const country of countries){
+  let capital=CAPITAL_FALLBACKS[country];
+  if(!capital){try{const res=await fetch("https://restcountries.com/v3.1/name/"+encodeURIComponent(country)+"?fields=name,capital");if(res.ok){const data=await res.json();capital=data?.[0]?.capital?.[0]||""}}catch(e){}}
+  if(capital&&!existing.some(x=>x.toLowerCase()===capital.toLowerCase())){existing.push(capital);added.push(capital)}
+ }
+ if(added.length){$("#routeStops").value=existing.join(", ");renderWaypointEditor();toast("Added capital stop"+(added.length===1?"":"s")+": "+added.join(", "))}
+}
+$("#routeCountries").addEventListener("change",addCountryCapitals);
+$("#routeCountries").addEventListener("blur",addCountryCapitals);
+
+async function calculateRoute(){
+ const from=$("#routeFrom").value.trim(),to=$("#routeTo").value.trim(),stops=$("#routeStops").value.split(",").map(x=>x.trim()).filter(Boolean),mode="driving",goal=$("#routeStyle").value;
+ if(!from||!to){toast("Enter both a start and destination");return}
+ if(!["driving","cycling","walking"].includes(mode)){
+  const labels={train:"Train",plane:"Flight",ferry:"Ferry",coach:"Coach / bus"};
+  $("#routeResult").innerHTML=`<div class="empty"><strong>${labels[mode]} journey planning needs a specialist live timetable or booking provider.</strong><br><br>This version will not invent a schedule or travel time. Choose car, bicycle or walking for a mapped route, or add transport legs to your trip notes.</div>`;toast("This transport provider is not connected yet");return;
+ }
+ $("#calculateRoute").disabled=true;$("#calculateRoute").textContent="Planning journey…";
+ $("#routeResult").innerHTML='<div class="empty">Comparing route options for your selected journey goal…</div>';
+ try{
+  const names=[from,...stops,to],coords=[];
+  for(let i=0;i<names.length;i++){
+   const name=names[i];
+   if(i===0&&gpsStartCoords){coords.push([...gpsStartCoords]);continue;}
+   const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q="+encodeURIComponent(name));
+   if(!r.ok)throw Error("Location lookup unavailable while searching for “"+name+"”");
+   const a=await r.json();
+   if(!a.length)throw Error("Could not find “"+name+"”. Try adding its town, region or country.");
+   coords.push([+a[0].lon,+a[0].lat]);
+   if(i<names.length-1)await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  const url=`https://router.project-osrm.org/route/v1/${mode}/${coords.map(c=>c.join(",")).join(";")}?overview=full&geometries=geojson&steps=false&alternatives=3&continue_straight=false`;
+  const rr=await fetch(url);if(!rr.ok)throw Error("The public road router is unavailable for this transport profile");const data=await rr.json();if(data.code!=="Ok"||!data.routes?.length)throw Error(data.message||"No route returned for this journey");
+  const routes=data.routes;
+  const shortest=Math.min(...routes.map(x=>x.distance)),fastest=Math.min(...routes.map(x=>x.duration));
+  let selected=routes[0],reason="Best available overall route";
+  if(goal==="fastest"){selected=routes.reduce((a,b)=>b.duration<a.duration?b:a);reason="Fastest available road route"}
+  else if(goal==="shortest"){selected=routes.reduce((a,b)=>b.distance<a.distance?b:a);reason="Shortest available road route"}
+  else if(goal==="scenic"){
+   const eligible=routes.filter(x=>x.distance<=shortest*1.35);
+   selected=eligible.reduce((a,b)=>b.distance>a.distance?b:a);reason="Scenic-oriented alternative: favours a more exploratory route within 35% of the shortest option. It is not a guarantee of scenic scenery";
+  }else if(goal==="countries"){
+   selected=routes.reduce((a,b)=>b.distance>a.distance?b:a);reason="Exploratory route alternative selected. Add border towns as stops to guarantee the countries you want to visit";
+  }else{
+   selected=routes.reduce((a,b)=>((b.duration/fastest)+(b.distance/shortest))<((a.duration/fastest)+(a.distance/shortest))?b:a);reason="Balanced route selected using distance and estimated moving time";
+  }
+  const distanceKm=selected.distance/1000,mpg=Number($("#fuelConsumption").value)||40,distanceMiles=distanceKm/1.609344,fuelGallons=distanceMiles/mpg,fuelLitres=fuelGallons*4.54609,fuelCost=fuelLitres*(Number($("#fuelPrice").value)||1.45);lastRoute={from,to,stops,mode,goal,distance:distanceKm,duration:selected.duration/3600,geometry:selected.geometry,coords,legs:selected.legs,alternatives:routes.length,routeReason:reason,fuelLitres,fuelCost};
+  $("#routeResult").innerHTML=`<div class="stats" style="grid-template-columns:1fr 1fr;margin:0 0 12px"><div class="stat"><div class="stat-foot">ROAD DISTANCE</div><div class="stat-num">${lastRoute.distance.toFixed(0)}<span style="font-size:13px"> km</span></div></div><div class="stat"><div class="stat-foot">EST. MOVING TIME</div><div class="stat-num">${lastRoute.duration.toFixed(1)}<span style="font-size:13px"> hrs</span></div></div></div>${fuelCost!==null?`<div class="budget-strip"><div class="budget-cell"><small>Fuel economy</small><strong>${mpg.toFixed(1)} MPG</strong></div><div class="budget-cell"><small>Estimated fuel use</small><strong>${fuelGallons.toFixed(1)} UK gal (${fuelLitres.toFixed(1)} L)</strong></div><div class="budget-cell"><small>Estimated fuel cost</small><strong>£${fuelCost.toFixed(2)}</strong></div></div>`:""}<p class="muted" style="font-size:12px">${names.map(escapeHtml).join(" → ")}</p><p class="smalltext"><strong>${escapeHtml(reason)}.</strong> Compared ${routes.length} route option${routes.length===1?"":"s"}. Estimated moving time excludes breaks, traffic, border delays, tolls, ferries and closures. Alternative availability depends on the road router.</p>`;
+  drawRoute(lastRoute);if(gpsStartCoords)setTimeout(()=>showGpsOnMap(gpsStartCoords),180);toast("Journey planned using your selected goal");
+ }catch(e){lastRoute=null;$("#routeResult").innerHTML=`<div class="empty">Route calculation unavailable: ${escapeHtml(e.message)}.<br><br>Try more specific location names or try again later. Public routing services can be rate-limited.</div>`;toast("Could not calculate route")}
+ finally{$("#calculateRoute").disabled=false;$("#calculateRoute").textContent="Calculate route ↗"}
+}
+
+function drawRoute(r){if(window.maplibregl){if(!routeMapInstance)initRouteMap();setTimeout(()=>showRouteOnMap(routeMapInstance,r),120)}}
+
+$("#calculateRoute").onclick=calculateRoute;
+$("#useGpsStart").onclick=useGpsForRouteStart;
+$("#routeFrom").addEventListener("input",()=>{if(gpsStartCoords){gpsStartCoords=null;if(gpsMapMarker){gpsMapMarker.remove();gpsMapMarker=null}const s=document.getElementById("gpsStatus");if(s)s.textContent="Manual start location entered. Use GPS again to restore precise positioning."}});
+if(window.maplibregl){initRouteMap();}
+const stylePicker=$("#routeMapStyle");if(stylePicker)stylePicker.onchange=()=>switchRouteMapStyle(stylePicker.value);['toggleRoads','toggleRoadLabels','toggleRouteLine'].forEach(id=>{const el=document.getElementById(id);if(el)el.onchange=()=>applyMapLayerToggles(routeMapInstance)});
+$("#fitRouteMap").onclick=()=>{if(lastRoute&&routeMapInstance)showRouteOnMap(routeMapInstance,lastRoute);else toast("Calculate a route first")};
+$("#fullscreenRouteMap").onclick=()=>{const el=$("#routeMap");if(el?.requestFullscreen)el.requestFullscreen();else toast("Full screen is not supported in this browser")};
+$("#saveRoute").onclick=()=>{if(!lastRoute)return toast("Calculate a route first");const t={name:`${lastRoute.from} to ${lastRoute.to}`,from:lastRoute.from,to:lastRoute.to,date:$("#routeDate").value,status:"Planned",stops:lastRoute.stops||[],notes:`${lastRoute.distance.toFixed(1)} km · ${lastRoute.duration.toFixed(1)} hours estimated · Objective: ${lastRoute.goal} · Stops: ${lastRoute.stops.join(", ")}`,distance:lastRoute.distance,duration:lastRoute.duration,mode:lastRoute.mode,modeLabel:"Driving",goal:lastRoute.goal,geometry:lastRoute.geometry,coords:lastRoute.coords,countries:$("#routeCountries").value.split(",").map(x=>x.trim()).filter(Boolean),accommodationBudget:0,transportBudget:0,fuelBudget:lastRoute.fuelCost||0,otherBudget:0,fuelLitres:lastRoute.fuelLitres||0};state.trips.push(t);save();renderAll();toast("Route saved as a trip")};
+async function exportData(){try{const photos=[];for(const p of state.photos){const rec=await dbGet(p.id);let dataUrl=p.dataUrl||null;if(rec?.blob)dataUrl=await fileToDataURL(rec.blob);photos.push({...p,dataUrl})}const payload={app:"LukesJourney",version:2,exportedAt:new Date().toISOString(),data:{...state,photos}};const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="lukes-journey-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Full backup downloaded, including photos")}catch(e){console.error(e);toast("Backup failed — check available storage")}}
+function importData(file){if(!confirm("Restore this backup? It will replace the travel records currently stored in this browser. Export a backup first if you want to keep the current version."))return;const r=new FileReader();r.onload=async()=>{try{const parsed=JSON.parse(r.result),d=parsed.data||parsed;if(!d||typeof d!=="object")throw Error();const incoming={...defaultState(),...d};for(const photo of incoming.photos||[]){if(photo.dataUrl){const blob=await (await fetch(photo.dataUrl)).blob();const stored=await dbPut({id:photo.id,blob});if(stored)delete photo.dataUrl}}state=incoming;save();renderAll();toast("Backup restored, including photo files")}catch(e){console.error(e);toast("That backup file could not be read")}};r.readAsText(file)}
+$("#exportBtn").onclick=exportData;$("#settingsExport").onclick=exportData;$("#importBtn").onclick=()=>$("#importFile").click();$("#settingsImport").onclick=()=>$("#importFile").click();$("#importFile").onchange=e=>{if(e.target.files[0])importData(e.target.files[0])};
+$("#clearData").onclick=()=>{if(confirm("This will permanently clear all Luke’s Journey data stored in this browser. Export a backup first if you want to keep it. Continue?")){localStorage.removeItem("worldquest-v1");state=defaultState();if(db){const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).clear()}renderAll();toast("Local data cleared")}};
+async function loadGeo(){try{
+ const res=await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");if(!res.ok)throw Error("Map data request failed");const topo=await res.json();const countries=topojson.feature(topo,topo.objects.countries).features;
+ const fallbackCountryNames = {"533":"Aruba","004":"Afghanistan","024":"Angola","660":"Anguilla","248":"Åland Islands","008":"Albania","020":"Andorra","784":"United Arab Emirates","032":"Argentina","051":"Armenia","016":"American Samoa","010":"Antarctica","260":"French Southern Territories","028":"Antigua and Barbuda","036":"Australia","040":"Austria","031":"Azerbaijan","108":"Burundi","056":"Belgium","204":"Benin","535":"Bonaire, Sint Eustatius and Saba","854":"Burkina Faso","050":"Bangladesh","100":"Bulgaria","048":"Bahrain","044":"Bahamas","070":"Bosnia and Herzegovina","652":"Saint Barthélemy","112":"Belarus","084":"Belize","060":"Bermuda","068":"Bolivia","076":"Brazil","052":"Barbados","096":"Brunei Darussalam","064":"Bhutan","074":"Bouvet Island","072":"Botswana","140":"Central African Republic","124":"Canada","166":"Cocos (Keeling) Islands","756":"Switzerland","152":"Chile","156":"China","384":"Côte d’Ivoire","120":"Cameroon","180":"Democratic Republic of the Congo","178":"Republic of the Congo","184":"Cook Islands","170":"Colombia","174":"Comoros","132":"Cabo Verde","188":"Costa Rica","192":"Cuba","531":"Curaçao","162":"Christmas Island","136":"Cayman Islands","196":"Cyprus","203":"Czechia","276":"Germany","262":"Djibouti","212":"Dominica","208":"Denmark","214":"Dominican Republic","012":"Algeria","218":"Ecuador","818":"Egypt","232":"Eritrea","732":"Western Sahara","724":"Spain","233":"Estonia","231":"Ethiopia","246":"Finland","242":"Fiji","238":"Falkland Islands (Malvinas)","250":"France","234":"Faroe Islands","583":"Micronesia, Federated States of","266":"Gabon","826":"United Kingdom","268":"Georgia","831":"Guernsey","288":"Ghana","292":"Gibraltar","324":"Guinea","312":"Guadeloupe","270":"Gambia","624":"Guinea-Bissau","226":"Equatorial Guinea","300":"Greece","308":"Grenada","304":"Greenland","320":"Guatemala","254":"French Guiana","316":"Guam","328":"Guyana","344":"Hong Kong","334":"Heard Island and McDonald Islands","340":"Honduras","191":"Croatia","332":"Haiti","348":"Hungary","360":"Indonesia","833":"Isle of Man","356":"India","086":"British Indian Ocean Territory","372":"Ireland","364":"Iran","368":"Iraq","352":"Iceland","376":"Israel","380":"Italy","388":"Jamaica","832":"Jersey","400":"Jordan","392":"Japan","398":"Kazakhstan","404":"Kenya","417":"Kyrgyzstan","116":"Cambodia","296":"Kiribati","659":"Saint Kitts and Nevis","410":"South Korea","414":"Kuwait","418":"Laos","422":"Lebanon","430":"Liberia","434":"Libya","662":"Saint Lucia","438":"Liechtenstein","144":"Sri Lanka","426":"Lesotho","440":"Lithuania","442":"Luxembourg","428":"Latvia","446":"Macao","663":"Saint Martin (French part)","504":"Morocco","492":"Monaco","498":"Moldova","450":"Madagascar","462":"Maldives","484":"Mexico","584":"Marshall Islands","807":"North Macedonia","466":"Mali","470":"Malta","104":"Myanmar","499":"Montenegro","496":"Mongolia","580":"Northern Mariana Islands","508":"Mozambique","478":"Mauritania","500":"Montserrat","474":"Martinique","480":"Mauritius","454":"Malawi","458":"Malaysia","175":"Mayotte","516":"Namibia","540":"New Caledonia","562":"Niger","574":"Norfolk Island","566":"Nigeria","558":"Nicaragua","570":"Niue","528":"Netherlands","578":"Norway","524":"Nepal","520":"Nauru","554":"New Zealand","512":"Oman","586":"Pakistan","591":"Panama","612":"Pitcairn","604":"Peru","608":"Philippines","585":"Palau","598":"Papua New Guinea","616":"Poland","630":"Puerto Rico","408":"North Korea","620":"Portugal","600":"Paraguay","275":"Palestine","258":"French Polynesia","634":"Qatar","638":"Réunion","642":"Romania","643":"Russian Federation","646":"Rwanda","682":"Saudi Arabia","729":"Sudan","686":"Senegal","702":"Singapore","239":"South Georgia and the South Sandwich Islands","654":"Saint Helena, Ascension and Tristan da Cunha","744":"Svalbard and Jan Mayen","090":"Solomon Islands","694":"Sierra Leone","222":"El Salvador","674":"San Marino","706":"Somalia","666":"Saint Pierre and Miquelon","688":"Serbia","728":"South Sudan","678":"Sao Tome and Principe","740":"Suriname","703":"Slovakia","705":"Slovenia","752":"Sweden","748":"Eswatini","534":"Sint Maarten (Dutch part)","690":"Seychelles","760":"Syria","796":"Turks and Caicos Islands","148":"Chad","768":"Togo","764":"Thailand","762":"Tajikistan","772":"Tokelau","795":"Turkmenistan","626":"Timor-Leste","776":"Tonga","780":"Trinidad and Tobago","788":"Tunisia","792":"Türkiye","798":"Tuvalu","158":"Taiwan","834":"Tanzania","800":"Uganda","804":"Ukraine","581":"United States Minor Outlying Islands","858":"Uruguay","840":"United States","860":"Uzbekistan","336":"Holy See (Vatican City State)","670":"Saint Vincent and the Grenadines","862":"Venezuela","092":"Virgin Islands, British","850":"Virgin Islands, U.S.","704":"Vietnam","548":"Vanuatu","876":"Wallis and Futuna","882":"Samoa","887":"Yemen","710":"South Africa","894":"Zambia","716":"Zimbabwe","983":"Kosovo"};
+ const names=await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.tsv");
+ let rows=[];
+ if(names.ok){const text=await names.text();if(text.includes("id")&&text.includes("name"))rows=d3.tsvParse(text);}
+ const nameById=new Map(Object.entries(fallbackCountryNames));
+ rows.forEach(r=>{const key=String(r.id||"").replace(/\\D/g,"").padStart(3,"0");if(key&&r.name)nameById.set(key,r.name);});
+ geoFeatures=countries.map(f=>{const c=d3.geoCentroid(f),lon=c[0],lat=c[1];const id=String(f.id).replace(/\\D/g,"").padStart(3,"0");return {...f,id,name:nameById.get(id)||"Unknown country ("+id+")",continent:continentFor(lon,lat)}}).filter(f=>f.name!=="Antarctica");
+ // Override a handful of centroid edge cases for clearer continent colouring.
+ const overrides={"Greenland":"North America","Russia":"Asia","Turkey":"Asia","Cyprus":"Asia","Georgia":"Asia","Armenia":"Asia","Azerbaijan":"Asia","Egypt":"Africa","Kazakhstan":"Asia","Indonesia":"Asia","Papua New Guinea":"Oceania","New Zealand":"Oceania","Madagascar":"Africa"};
+ geoFeatures.forEach(f=>{if(overrides[f.name])f.continent=overrides[f.name]});
+ $("#mapLoadStatus").textContent=`${geoFeatures.length} map features loaded`;
+ renderAll();
+ }catch(e){$("#mapLoadStatus").textContent="Map data unavailable — connect to the internet and reload";$("#countryGrid").innerHTML='<div class="empty" style="grid-column:1/-1">Could not load map data. Please check your internet connection and reload this page.</div>';console.warn(e)}}
+load();openDB().then(()=>{renderAll();loadGeo()});$("#routeDate").value=new Date().toISOString().slice(0,10);
+})();
+</script>
+</body>
+</html>
